@@ -44,13 +44,13 @@ class QuotaTest(unittest.TestCase):
 
     def test_overdraw_and_selection(self):
         record = dict(id="a", available=True, upload=11, download=9, total=10)
-        result = quota.select_quota(dict(subscriptions=[record]))
+        result = quota.select_quota(dict(subscriptions=[record]), "a")
         self.assertEqual((result["used"], result["remaining"], result["remaining_percent"]), (20, 0, 0))
-        for records, identity in (([], ""), ([record, dict(record, id="b")], ""), ([record], "missing")):
+        for records, identity in (([], ""), ([record], ""), ([record, dict(record, id="b")], ""), ([record], "missing")):
             with self.assertRaises(ValueError):
                 quota.select_quota(dict(subscriptions=records), identity)
         self.assertEqual(quota.select_quota(dict(subscriptions=[record]), "a")["id"], "a")
-        self.assertFalse(quota.select_quota(dict(subscriptions=[dict(id="a", available=False)]))["available"])
+        self.assertFalse(quota.select_quota(dict(subscriptions=[dict(id="a", available=False)]), "a")["available"])
 
 
 if __name__ == "__main__":

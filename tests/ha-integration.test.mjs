@@ -52,6 +52,16 @@ test('HA signing and persistence boundary remain explicit', () => {
   assert.doesNotMatch(read('api.py'), /ssl=False|verify_ssl=False/);
 });
 
+test('quota and service entities expose domain-appropriate network icons', () => {
+  const sensor = read('sensor.py');
+  const sw = read('switch.py');
+  assert.match(sensor, /"upload": "mdi:upload-network"/);
+  assert.match(sensor, /"download": "mdi:download-network"/);
+  assert.match(sensor, /"remaining_percent": "mdi:chart-donut"/);
+  assert.match(sw, /mdi:lan-connect/);
+  assert.match(sw, /mdi:lan-disconnect/);
+});
+
 test('HA none mode bypasses signing and key storage while legacy entries default to JWT', () => {
   const api = read('api.py');
   assert.match(api, /key=None/);
@@ -106,4 +116,24 @@ test('HA always consumes a collection and owns selection and quota policy', () =
   assert.match(helper, /if len\(matches\) != 1:/);
   assert.match(read('config_flow.py'), /class OpenClashOptionsFlow/);
   assert.match(read('__init__.py'), /entry\.add_update_listener\(async_update_options\)/);
+});
+
+test('quota attribution follows observed nodes and has no manual selection or sole-source fallback', () => {
+  const flow = read('config_flow.py');
+  assert.doesNotMatch(flow, /subscription_id|plan_mapping/);
+  assert.doesNotMatch(read('select.py'), /SubscriptionSelect|async_select_plan/);
+  assert.doesNotMatch(read('coordinator.py'), /parse_mapping|plan_target|async_select_plan/);
+  const provenance = read('plans.py');
+  assert.match(provenance, /while current not in visited:/);
+  assert.match(provenance, /selected not in members/);
+  assert.match(provenance, /len\(owners\) != 1/);
+  assert.match(provenance, /record\.get\("name"\) == owners\[0\]/);
+  assert.match(provenance, /len\(matches\) != 1/);
+  assert.match(provenance, /collection\.get\("discovery_error"\)/);
+  assert.match(read('quota.py'), /if subscription_id and item\.get\("id"\) == subscription_id/);
+  for (const language of ['en', 'zh-Hans']) {
+    const translated = JSON.parse(read(`translations/${language}.json`));
+    assert.deepEqual(Object.keys(translated.options.step.init.data).sort(), ['main_group', 'zero_total_unlimited']);
+    assert.ok(!('subscription_id' in translated.config.step.user.data));
+  }
 });

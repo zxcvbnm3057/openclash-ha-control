@@ -14,7 +14,7 @@ Keep the listener private to a trusted LAN and verify IPv4/IPv6 WAN blocking. HT
 
 Install newer IPKs through the same page. Existing running Bridge installations preserve private configuration and restart Bridge if it was running. The default config is an opkg conffile; migration also creates a private `config.ipk-backup.json`. Inspect `.opkg-new` files rather than overwriting working configuration. For same-version reinstallation opkg may need `--force-reinstall`; do not routinely use `--force-overwrite`.
 
-Legacy fixed credentials migrate to `none`; existing JWT settings remain JWT. Obsolete manual subscriptions and controller snapshots are stripped. Current discovery and controller probes use live OpenClash settings; HA owns subscription selection/calculation. See [configuration](CONFIGURATION.md) and [API](API.md).
+Legacy fixed credentials migrate to `none`; existing JWT settings remain JWT. Obsolete manual subscriptions and controller snapshots are stripped. Current discovery and controller probes use live OpenClash settings; HA owns automatic subscription attribution and quota calculations. See [configuration](CONFIGURATION.md) and [API](API.md).
 
 Remove with `opkg remove luci-app-openclash-ha-bridge`. Only Bridge is stopped/disabled. Modified conffiles follow opkg preservation rules; generated public keys, discovery IDs and private backups remain for deliberate administrator cleanup. Do not use obsolete source-copy installer/cleanup scripts.
 

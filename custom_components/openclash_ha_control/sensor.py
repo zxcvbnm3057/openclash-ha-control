@@ -1,4 +1,4 @@
-"""Service and HA-selected subscription telemetry."""
+"""Service and automatically attributed subscription telemetry."""
 
 from datetime import datetime, timezone
 import math
@@ -64,6 +64,15 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
     def __init__(self, coordinator, field):
         super().__init__(coordinator, field if field == "service_state" else f"quota_{field}", field.replace("_", " ").capitalize())
         self.field = field
+        self._attr_icon = {
+            "upload": "mdi:upload-network",
+            "download": "mdi:download-network",
+            "used": "mdi:database-arrow-up",
+            "total": "mdi:database",
+            "remaining": "mdi:database-check",
+            "remaining_percent": "mdi:chart-donut",
+            "service_state": "mdi:router-network",
+        }.get(field)
         if field in ("expire", "updated_at"):
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
         elif field in QUOTA_FIELDS:

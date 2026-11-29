@@ -7,11 +7,7 @@
         "description": "输入完整 API 地址，例如 http://192.168.1.1:8088/cgi-bin/api/api。认证方式 none（免认证）或 jwt 必须与路由器一致。可信局域网允许使用 HTTP；HTTPS 始终验证证书。启用本集成前请停用旧版 openclash.yaml 包。",
         "data": {
           "url": "Bridge API 地址",
-          "auth_mode": "认证方式（none 免认证 / jwt 签名）",
-          "subscription_id": "订阅 ID（可选，留空仅选择唯一记录）"
-        },
-        "data_description": {
-          "subscription_id": "输入路由器中的稳定订阅 ID，集成将从 /quota/all 精确选择该记录，不会自动切换至其他订阅。"
+          "auth_mode": "认证方式（none 免认证 / jwt 签名）"
         }
       },
       "public_key": {
@@ -32,16 +28,13 @@
   "options": {
     "step": {
       "init": {
-        "title": "订阅选择",
-        "description": "配置主 Selector 名称，以及订阅配额 ID 到 Mihomo group/provider 的 JSON 映射。用量始终跟随主 Selector 当前使用的套餐；未映射或归属冲突时显示不可用。总量为零时默认未知。",
+        "title": "自动配额归属",
+        "description": "配置主 Selector 名称。配额根据当前节点的唯一 provider 归属和精确匹配的 OpenClash 来源名称自动确定。归属未知或冲突时显示不可用；零总量默认未知。",
         "data": {
-          "subscription_id": "订阅 ID（可选）",
           "zero_total_unlimited": "将零总量视为不限量",
-          "main_group": "主 Selector 分组名称",
-          "plan_mapping": "订阅到 group/provider 的映射（JSON）"
+          "main_group": "主 Selector 分组名称"
         }
       }
-    },
-    "error": {"invalid_plan_mapping": "请输入以订阅 ID 为键、group/provider 名称为值的 JSON 对象。"}
+    }
   }
 }

@@ -8,12 +8,12 @@ The HA integration generates an RSA signing key pair. HA keeps its private key i
 
 1. Install or upgrade the [router IPK](IPK.md). Old fixed-token configurations migrate to `none`, permitting unauthenticated queries and control until JWT is enabled. Existing JWT configurations remain unchanged.
 2. Install the integration [through HACS or the HA archive](HA_INSTALLATION.md), restart HA, and add **OpenClash HA Control** under Devices & services. Enter the Bridge base URL, for example `http://192.168.1.1:8088/cgi-bin/api/api`.
-   HA always requests the full `/quota/all` collection. After setup, configure `main_group` and JSON `plan_mapping` in integration options so usage follows the actual main Selector selection. Unmapped or ambiguous current nodes have unavailable quota. Options also allow treating zero total as unlimited when the provider explicitly defines that policy. All calculations and mapping happen in HA; LuCI has no subscription settings.
+   HA always requests the full `/quota/all` collection. After setup, configure `main_group` in integration options. Usage follows the current node's unique provider membership and exact OpenClash source name automatically. Unknown or ambiguous provenance makes quota unavailable, with no fallback. Options also allow treating zero total as unlimited when the provider explicitly defines that policy. All calculations and attribution happen in HA; LuCI has no subscription settings.
 3. In the public-key step, copy the entire displayed PEM. Public keys are not secret; never copy the HA private key.
 4. In LuCI **Services > OpenClash HA Bridge**, paste the public PEM, enable JWT and save. Stop/start only Bridge using the page controls. The IPK supplies the OpenSSL dependency and LuCI validates the key before saving. Disabling JWT preserves the installed key for later re-enabling.
 5. Return to HA and complete the confirmation step. HA verifies connectivity using freshly signed JWTs. Legacy static credentials are rejected once JWT mode is selected.
 
-Before using integration entities, disable the no-auth REST package's entities and scripts to avoid duplicate IDs and unauthenticated requests. This integration owns Bridge transport, quota entities, node selection, mode and delay services. The control card calls integration services directly; configure its `service_state_entity` so starting/stopping remains visible across browsers. Preserve any old alert helpers until migrating their references.
+The control card calls integration services directly; configure its `service_state_entity` so starting/stopping remains visible across browsers.
 
 A sole loaded integration is selected automatically; for multiple router entries specify the intended `entry_id` in the card configuration. Card example:
 

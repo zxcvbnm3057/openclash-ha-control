@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TimeoutError, apiGet, responseService, withTimeout } from '../custom_components/openclash_ha_control/frontend/card-common.js';
-import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, planDetail, proxyConfig, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
+import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, nodeDetail, proxyConfig, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
 import { OpenClashControlCard, confirmRunning, controlConfig, controlStatus, formatQuota, historySegments, runControl } from '../custom_components/openclash_ha_control/frontend/openclash-control-card.js';
 
 const proxy = { entity: 'select.proxy', group_name: 'HK / 节点?#', entry_id: 'entry', mode_entity: 'select.mode', request_timeout: 1000 };
 const control = { running_entity: 'binary_sensor.running', api_entity: 'binary_sensor.api', operation_timeout: 1000 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
-test('plan tiles follow mapped group or provider provenance and fail closed after routing changes', async () => {
+test('node tiles always use all main Selector members regardless of legacy plan configuration', async () => {
   const config = { ...proxy, group_name: 'Main', subscription_entity: 'select.plan' };
   const plan = { state: 'a', attributes: { plan_mapping: { a: { group: 'Plan A' }, b: { provider: 'Provider B' } } } };
   let current = 'Plan A';
@@ -19,19 +19,17 @@ test('plan tiles follow mapped group or provider provenance and fail closed afte
         : { providers: { 'Provider B': { proxies: [{ name: 'B1' }, { name: 'B2' }] } } };
     return { response: { response: value } };
   } };
-  let resolved = await planDetail(hass, config);
-  assert.equal(resolved.group, 'Plan A');
-  assert.deepEqual(resolved.detail.members, ['A1', 'A2']);
+  let detail = await nodeDetail(hass, config);
+  assert.deepEqual(detail.members, ['Plan A', 'B1', 'Other']);
+  assert.equal(detail.current, 'Plan A');
   current = 'B1';
-  await assert.rejects(planDetail(hass, config), /no longer uses/);
-  plan.state = 'b';
-  resolved = await planDetail(hass, config);
-  assert.equal(resolved.group, 'Main');
-  assert.deepEqual(resolved.detail.members, ['B1']);
-  assert.equal(resolved.detail.current, 'B1');
+  plan.state = 'unavailable';
+  detail = await nodeDetail(hass, config);
+  assert.deepEqual(detail.members, ['Plan A', 'B1', 'Other']);
+  assert.equal(detail.current, 'B1');
 });
 
-test('remaining percent expands in-card subscription chooser and colored two-column node tiles', async () => {
+test('remaining percent expands main node tiles without a subscription chooser', async () => {
   const original = globalThis.document;
   globalThis.document = { createElement: tag => ({
     tag, children: [], attributes: {}, listeners: {}, textContent: '',
@@ -58,13 +56,12 @@ test('remaining percent expands in-card subscription chooser and colored two-col
     await content.firstChild.listeners.click();
     content = card.shadowRoot.children[1];
     const dropdown = content.children.find(node => node.attributes['aria-label'] === 'Subscription plan');
-    assert.equal(dropdown.children[1].textContent, 'Monthly');
+    assert.equal(dropdown, undefined);
     const grid = content.children.find(node => node.attributes.class === 'nodes node-grid');
     assert.equal(grid.children.length, 2);
     assert.equal(grid.children[0].className, 'row selected');
     assert.ok(content.children.some(node => /Retest/.test(node.textContent)));
-    await card.choosePlan('plan-id');
-    assert.deepEqual(calls, [['select', 'select_option', { entity_id: 'select.plan', option: 'plan-id' }]]);
+    assert.deepEqual(calls, []);
   } finally { if (original === undefined) delete globalThis.document; else globalThis.document = original; }
 });
 

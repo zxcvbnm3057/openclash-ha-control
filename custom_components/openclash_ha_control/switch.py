@@ -19,6 +19,10 @@ class OpenClashSwitch(OpenClashEntity, SwitchEntity):
     def is_on(self):
         return self.status.get("openclash_running")
 
+    @property
+    def icon(self):
+        return "mdi:lan-connect" if self.is_on else "mdi:lan-disconnect"
+
     async def async_turn_on(self, **kwargs):
         await self.coordinator.async_command("start")
 

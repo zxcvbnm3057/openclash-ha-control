@@ -6,7 +6,6 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
 
 from .entity import OpenClashEntity
-from .plans import parse_mapping
 
 
 def groups(coordinator):
@@ -23,7 +22,7 @@ def group_key(name):
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[entry.domain][entry.entry_id]
     known = set()
-    async_add_entities([OpenClashSelect(coordinator), SubscriptionSelect(coordinator)])
+    async_add_entities([OpenClashSelect(coordinator)])
 
     def discover():
         additions = [name for name, node in groups(coordinator).items()
@@ -33,45 +32,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     discover()
     entry.async_on_unload(coordinator.async_add_listener(discover))
-
-
-class SubscriptionSelect(OpenClashEntity, SelectEntity):
-    entity_domain = "select"
-
-    def __init__(self, coordinator):
-        super().__init__(coordinator, "subscription", "Subscription plan")
-
-    @property
-    def available(self):
-        return super().available and self.coordinator.nodes_ok and bool(self.options)
-
-    @property
-    def options(self):
-        try:
-            mapping = parse_mapping(self.coordinator.entry.options.get("plan_mapping", "{}"))
-        except (ValueError, TypeError):
-            return []
-        return [item["id"] for item in self.coordinator.subscriptions if item["id"] in mapping]
-
-    @property
-    def current_option(self):
-        return self.coordinator.active_subscription
-
-    @property
-    def extra_state_attributes(self):
-        try:
-            mapping = parse_mapping(self.coordinator.entry.options.get("plan_mapping", "{}"))
-        except (ValueError, TypeError):
-            mapping = {}
-        return {"entry_id": self.coordinator.entry.entry_id,
-                "subscriptions": self.coordinator.subscriptions,
-                "main_group": self.coordinator.entry.options.get("main_group", ""),
-                "plan_mapping": mapping}
-
-    async def async_select_option(self, option):
-        if option not in self.options:
-            raise HomeAssistantError("Subscription unavailable")
-        await self.coordinator.async_select_plan(option)
 
 
 class OpenClashSelect(OpenClashEntity, SelectEntity):

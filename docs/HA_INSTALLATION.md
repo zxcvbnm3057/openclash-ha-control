@@ -16,7 +16,7 @@ HACS manages `custom_components/openclash_ha_control`, including all bundled Jav
 2. Disable old REST packages and duplicate scripts before enabling this integration. The control card uses integration services directly in both authentication modes; no HA YAML package configuration is needed.
 3. Validate HA configuration and restart HA. Under **Settings → Devices & services → Add integration**, choose **OpenClash HA Control**. Supply the full Bridge API base URL, for example `http://192.168.1.1:8088/cgi-bin/api/api`.
 4. Explicitly choose `none` or `jwt` to match the existing router configuration. `none` checks health without an Authorization header, generating or storing no key. `jwt` displays a public PEM for manual pairing; save only that public key on the router using your existing administration process and enable JWT before confirming. HA stores its private key only after successful confirmation. Existing JWT entries remain compatible. To change authentication mode, remove and re-add the integration. Removal deletes a stored key only when a key reference exists.
-5. In integration options, configure `main_group` as the main Mihomo Selector (for example `Proxy`). Set `plan_mapping` to JSON mapping each stable quota subscription ID from `/quota/all` to its Mihomo group and/or provider. Usage always follows the observed active plan; an unmapped or ambiguous selection makes quota unavailable. The old subscription ID field remains for setup compatibility and never overrides active-plan provenance. Configure zero-total/unlimited policy only if the provider explicitly defines it.
+5. In integration options, configure `main_group` as the main Mihomo Selector (for example `Proxy`). Quota automatically follows its observed current node, unique Mihomo provider membership and exact OpenClash source name. No subscription selection or JSON plan mapping is needed. Configure zero-total/unlimited policy only if the provider explicitly defines it. Obsolete saved subscription IDs and mappings are ignored; saving options drops obsolete option keys.
 
 HA manages its own Python runtime; do not install Python on the workstation for these steps. HTTP is supported on a trusted LAN and HTTPS validates certificates.
 
@@ -51,7 +51,7 @@ Quota size sensors retain native bytes for calculations and suggest **GiB with t
 
 ## Proxy nodes
 
-The integration discovers Selector groups and creates selects automatically, plus `select.openclash_ha_mode` and `select.openclash_ha_subscription`. Every group also has current-member and selected-member latency sensors. Group IDs use stable hashes; find actual IDs under the integration's device. Removed groups become unavailable; newly discovered groups register without restarting. URLTest/Fallback/LoadBalance groups have sensors and remain read-only. Latency sensors show the most recent positive delay in Mihomo history; absent/failed measurements are unavailable, never zero. No controller credentials belong in HA or dashboard YAML.
+The integration discovers Selector groups and creates selects automatically, plus `select.openclash_ha_mode`. Every group also has current-member and selected-member latency sensors. Group IDs use stable hashes; find actual IDs under the integration's device. Removed groups become unavailable; newly discovered groups register without restarting. URLTest/Fallback/LoadBalance groups have sensors and remain read-only. Latency sensors show the most recent positive delay in Mihomo history; absent/failed measurements are unavailable, never zero. No controller credentials belong in HA or dashboard YAML.
 
 ```yaml
 type: custom:proxy-node-card
@@ -59,25 +59,17 @@ entity: select.replace_with_actual_group_entity
 group_name: Proxy # Main Selector; must match integration main_group
 mode_entity: select.openclash_ha_mode
 remaining_percent_entity: sensor.openclash_ha_quota_remaining_percent
-subscription_entity: select.openclash_ha_subscription
 # entry_id: required only when more than one OpenClash integration is loaded
 ```
 
 Use the exact API group name. The card expands to list members, tests at most four concurrently, and checks selection readback. Test timeout is 1–5000 ms; HA requests allow ten seconds and router CGI allows fifteen. `get_latency_service` returns `{latency: {node: milliseconds}}`. `api_call_service` permits only GET `proxies`, `proxies/<URL-encoded name>`, sanitized `providers/proxies` and sanitized `configs`; it cannot forward arbitrary requests. Both services accept optional `entry_id`, resolved only when a sole integration is loaded. Delay uses control authorization; reads use read authorization.
 
-With `remaining_percent_entity`, clicking the percentage expands this card itself. The upper area selects the subscription plan; the lower area shows two-column node tiles, highlights the selected node, and displays each latency test result in its tile. The retest button tests every listed member. This custom card does not change HA's standard sensor more-info dialog. Dropdown selection switches the main Selector to the mapped group or a validated member of the mapped provider, verifies router readback and then verifies active-plan quota. It never changes usage display independently of routing.
+With `remaining_percent_entity`, clicking the percentage expands this card itself. Two-column node tiles always show the main group's members, highlight its selected member, and display each latency test result. The retest button tests every listed member. There is no subscription dropdown. Selecting a tile writes only the configured group and verifies readback; HA then derives quota from the observed routing. This custom card does not change HA's standard sensor more-info dialog.
 
-For example, integration option `plan_mapping`:
+HA follows nested Selector, URLTest and Fallback `now` members to a concrete node. Fixed `/providers/proxies` supplies provider membership; exactly one provider and one `/quota/all` source with the same exact name are required. YAML-discovered HTTP providers already use their provider names as source names. OpenClash UCI sources with different names cannot be safely attributed and remain unavailable. Unknown nodes, DIRECT/REJECT, cycles, LoadBalance, duplicate providers/source names and discovery errors make quota unavailable. A sole quota record is never a fallback. Missing provider responses clear attribution on the next poll. Node tiles remain usable when quota attribution is unavailable.
 
-```json
-{
-  "quota-id-a": {"group": "Plan A"},
-  "quota-id-b": {"provider": "Provider B"}
-}
-```
-
-`Plan A` must be a direct member group of the main Selector. Its node tiles control that group's Selector. Provider mapping supports direct nodes in the main Selector: provider membership comes from fixed `/providers/proxies`, tiles show only its nodes that also belong to the main Selector, and the dropdown retains the current matching node or selects the first valid member. Duplicate provenance, absent providers and unknown current nodes do not select a different quota record. If an automatic mapped group is active, its nodes remain read-only.
+For Mushroom dashboard alerts, use the [README conditional-card example](../README.md#dashboard-alerts-mushroom).
 
 ## Verification and limits
 
-After installation, verify health/status, subscription selection and quota attributes in HA. Start/stop and reboot persistence require deliberate device acceptance; this development task performs no device writes. The control services wait for operation completion and verify runtime state. Offline Node tests parse Python and check contracts; Python unittest sources in `tests/ha-integration_unittest.py` require an existing HA environment and are not executed by Node checks.
+After installation, verify health/status, main Selector changes and automatic quota attribution in HA. Start/stop and reboot persistence require deliberate device acceptance; this development task performs no device writes. The control services wait for operation completion and verify runtime state. Offline Node tests parse Python and check contracts; Python unittest sources in `tests/ha-integration_unittest.py` require an existing HA environment and are not executed by Node checks.

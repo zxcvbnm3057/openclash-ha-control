@@ -28,14 +28,13 @@ def calculate_quota(record, zero_total_unlimited=False):
 
 
 def select_quota(collection, subscription_id="", zero_total_unlimited=False):
-    """Select an exact HA identity or a sole record; never guess among sources."""
+    """Select only the identity resolved from observed node provenance."""
     records = collection.get("subscriptions")
     if not isinstance(records, list) or any(not isinstance(item, dict) for item in records):
         raise ValueError("Invalid subscription collection")
-    matches = [item for item in records if item.get("id") == subscription_id] if subscription_id else records
+    matches = [item for item in records if subscription_id and item.get("id") == subscription_id]
     if len(matches) != 1:
-        raise ValueError("Quota unavailable: select a subscription ID in Home Assistant" if not subscription_id
-                         else "Selected subscription is unavailable")
+        raise ValueError("Current node subscription is unavailable or ambiguous")
     record = matches[0]
     if record.get("available") is not True:
         return {key: value for key, value in record.items()

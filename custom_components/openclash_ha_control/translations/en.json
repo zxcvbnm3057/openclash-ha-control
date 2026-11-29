@@ -7,11 +7,7 @@
         "description": "Enter the full bridge API base URL, for example http://192.168.1.1:8088/cgi-bin/api/api. Select none or jwt to match the router authentication mode. HTTP is allowed for a trusted LAN; HTTPS verifies certificates. Disable the legacy openclash.yaml package before enabling this integration.",
         "data": {
           "url": "Bridge API URL",
-          "auth_mode": "Authentication mode (none / jwt)",
-          "subscription_id": "Subscription ID (optional; blank selects a sole record)"
-        },
-        "data_description": {
-          "subscription_id": "Enter the stable subscription ID from the router. This selects exactly that record from /quota/all; it never silently falls back to another subscription."
+          "auth_mode": "Authentication mode (none / jwt)"
         }
       },
       "public_key": {
@@ -32,16 +28,13 @@
   "options": {
     "step": {
       "init": {
-        "title": "Subscription selection",
-        "description": "Set the main Selector and JSON mapping from quota subscription IDs to group/provider names; see the installation guide for examples. Usage follows the observed active plan. Unmapped or ambiguous current nodes have unavailable quota. Zero total is unknown unless the provider explicitly defines unlimited.",
+        "title": "Automatic quota attribution",
+        "description": "Set the main Selector. Quota follows its current node through unique provider membership and an exact OpenClash source name. Missing or ambiguous provenance makes quota unavailable. Zero total is unknown unless explicitly defined as unlimited.",
         "data": {
-          "subscription_id": "Subscription ID (optional)",
           "zero_total_unlimited": "Treat zero total as unlimited",
-          "main_group": "Main Selector group name",
-          "plan_mapping": "Subscription to group/provider mapping (JSON)"
+          "main_group": "Main Selector group name"
         }
       }
-    },
-    "error": {"invalid_plan_mapping": "Enter a JSON object mapping subscription IDs to group and/or provider names."}
+    }
   }
 }

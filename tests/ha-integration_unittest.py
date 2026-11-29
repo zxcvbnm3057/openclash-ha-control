@@ -23,9 +23,9 @@ from custom_components.openclash_ha_control.auth import generate_key_pair, load_
 from custom_components.openclash_ha_control.coordinator import OpenClashCoordinator
 from custom_components.openclash_ha_control.config_flow import OpenClashConfigFlow
 from custom_components.openclash_ha_control import async_remove_entry, async_setup_entry
-from custom_components.openclash_ha_control.select import OpenClashSelect, SubscriptionSelect, async_setup_entry as setup_selects
+from custom_components.openclash_ha_control.select import OpenClashSelect, async_setup_entry as setup_selects
 from custom_components.openclash_ha_control.node_services import register_services
-from custom_components.openclash_ha_control.plans import active_plan, parse_mapping, plan_target
+from custom_components.openclash_ha_control.plans import active_plan
 
 
 class QuotaSensorTests(unittest.TestCase):
@@ -114,7 +114,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved['auth_mode'], 'jwt')
         self.assertNotIn('private-pem', str(saved))
 
-    async def test_none_flow_validates_selection_without_generating_or_storing_key(self):
+    async def test_none_flow_validates_health_without_generating_or_storing_key(self):
         flow = OpenClashConfigFlow()
         flow.hass = MagicMock()
         flow.hass.async_add_executor_job = AsyncMock()
@@ -129,9 +129,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         ), patch(prefix + 'BridgeClient') as client:
             client.return_value.request = request
             await flow.async_step_user({'url': 'http://router/api', 'auth_mode': 'none', 'subscription_id': ' chosen '})
-            self.assertEqual([call.args for call in request.call_args_list], [('/health',), ('/quota/all',)])
+            self.assertEqual([call.args for call in request.call_args_list], [('/health',)])
             self.assertEqual(flow.async_create_entry.call_args.kwargs['data'], {
-                'url': 'http://router/api', 'auth_mode': 'none', 'subscription_id': 'chosen'})
+                'url': 'http://router/api', 'auth_mode': 'none'})
             store.assert_not_called()
             generate.assert_not_called()
             flow.hass.async_add_executor_job.assert_not_awaited()
@@ -140,10 +140,6 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await flow.async_step_user({'url': 'http://router/api', 'auth_mode': 'none'})
             self.assertEqual(flow.async_show_form.call_args.kwargs['errors'], {'base': 'invalid_auth'})
             flow.async_create_entry.assert_not_called()
-            request.side_effect = [{'ok': True}, {'subscriptions': [{'id': 'other'}]}]
-            await flow.async_step_user({'url': 'http://router/api', 'auth_mode': 'none', 'subscription_id': 'chosen'})
-            flow.async_create_entry.assert_not_called()
-            self.assertEqual(flow.async_show_form.call_args.kwargs['errors'], {'base': 'cannot_connect'})
 
     async def test_none_transport_never_signs_read_or_control(self):
         response = MagicMock(status=200)
@@ -262,7 +258,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_quota_failure_warns_retains_cache_and_recovers(self):
         coordinator = object.__new__(OpenClashCoordinator)
         coordinator.fetch_lock = asyncio.Lock()
-        coordinator.entry = SimpleNamespace(data={}, options={'main_group': 'Main', 'plan_mapping': '{"stable":{"group":"Plan"}}'})
+        coordinator.entry = SimpleNamespace(data={}, options={'main_group': 'Main'})
         coordinator.quota_result = {'subscriptions': []}
         coordinator.quota_checked = 0
         coordinator.quota_ok = True
@@ -270,10 +266,10 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         coordinator.quota = cached
         status = {'service_state': 'running', 'openclash_running': True,
                   'mihomo_available': True}
-        fresh = {'id': 'stable', 'available': True, 'upload': 123, 'download': 333, 'total': 1000}
+        fresh = {'id': 'stable', 'name': 'Source', 'available': True, 'upload': 123, 'download': 333, 'total': 1000}
         coordinator.client = SimpleNamespace(request=AsyncMock(side_effect=[
-            status, BridgeError('Bridge HTTP 503'), {'proxies': {'Main': {'type': 'Selector', 'all': ['Plan'], 'now': 'Plan'}, 'Plan': {'all': ['A']}}}, {'mode': 'rule'}, {'providers': {}},
-            status, {'subscriptions': [fresh]}, {'proxies': {'Main': {'type': 'Selector', 'all': ['Plan'], 'now': 'Plan'}, 'Plan': {'all': ['A']}}}, {'mode': 'rule'}, {'providers': {}},
+            status, BridgeError('Bridge HTTP 503'), {'proxies': {'Main': {'type': 'Selector', 'all': ['A'], 'now': 'A'}, 'A': {'type': 'Shadowsocks'}}}, {'mode': 'rule'}, {'providers': {'Source': {'proxies': [{'name': 'A'}]}}},
+            status, {'subscriptions': [fresh]}, {'proxies': {'Main': {'type': 'Selector', 'all': ['A'], 'now': 'A'}, 'A': {'type': 'Shadowsocks'}}}, {'mode': 'rule'}, {'providers': {'Source': {'proxies': [{'name': 'A'}]}}},
         ]))
         prefix = 'custom_components.openclash_ha_control.coordinator.'
         with patch(prefix + 'time.monotonic', return_value=100), self.assertLogs(
@@ -311,19 +307,6 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
 
 class NodeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_subscription_select_switches_only_mapped_plans(self):
-        coordinator = MagicMock()
-        coordinator.entry = SimpleNamespace(entry_id='entry', data={}, options={'plan_mapping': '{"a":{"group":"A"},"b":{"group":"B"}}'})
-        coordinator.subscriptions = [{'id': 'a', 'name': 'First'}, {'id': 'b', 'name': 'Second'}]
-        coordinator.async_select_plan = AsyncMock()
-        coordinator.active_subscription = None
-        entity = SubscriptionSelect(coordinator)
-        self.assertIsNone(entity.current_option)
-        await entity.async_select_option('b')
-        coordinator.async_select_plan.assert_awaited_once_with('b')
-        with self.assertRaises(HomeAssistantError):
-            await entity.async_select_option('Second')
-
     async def test_node_failure_does_not_fail_status_or_quota(self):
         coordinator = object.__new__(OpenClashCoordinator)
         coordinator.fetch_lock = asyncio.Lock()
@@ -339,40 +322,82 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['status']['service_state'], 'running')
         self.assertEqual(result['quota'], {})
 
-    async def test_explicit_provenance_resolves_groups_direct_nodes_and_ambiguity(self):
-        mapping = parse_mapping('{"a":{"group":"Plan A"},"b":{"provider":"Provider B"}}')
-        proxies = {'Main': {'type': 'Selector', 'all': ['Plan A', 'B1'], 'now': 'Plan A'},
-                   'Plan A': {'all': ['A1']}, 'B1': {'type': 'Shadowsocks'}}
-        providers = {'Provider B': {'proxies': [{'name': 'B1'}]}}
-        self.assertEqual(active_plan('Main', mapping, proxies, providers), 'a')
-        proxies['Main']['now'] = 'B1'
-        self.assertEqual(active_plan('Main', mapping, proxies, providers), 'b')
-        mapping['a']['provider'] = 'Provider B'
-        self.assertIsNone(active_plan('Main', mapping, proxies, providers))
-        self.assertEqual(plan_target(mapping['b'], proxies['Main'], proxies, providers), 'B1')
-        self.assertIsNone(plan_target({'group': 'Absent'}, proxies['Main'], proxies, providers))
+    async def test_automatic_provenance_requires_one_provider_and_one_source(self):
+        collection = {'subscriptions': [{'id': 'a', 'name': 'Source A'}, {'id': 'b', 'name': 'Source B'}]}
+        proxies = {'Main': {'type': 'Selector', 'all': ['Auto', 'B'], 'now': 'Auto'},
+                   'Auto': {'type': 'URLTest', 'all': ['A'], 'now': 'A'},
+                   'A': {'type': 'Shadowsocks'}, 'B': {'type': 'Shadowsocks'}}
+        providers = {'Source A': {'proxies': [{'name': 'A'}]}, 'Source B': {'proxies': [{'name': 'B'}]}}
+        self.assertEqual(active_plan('Main', collection, proxies, providers), 'a')
+        proxies['Main']['now'] = 'B'
+        self.assertEqual(active_plan('Main', collection, proxies, providers), 'b')
+        providers['Source A']['proxies'].append({'name': 'B'})
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
+        providers.pop('Source A')
+        collection['subscriptions'].append({'id': 'duplicate', 'name': 'Source B'})
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
+        collection['subscriptions'] = [{'id': 'sole', 'name': 'Unrelated'}]
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
+        proxies['Main']['now'] = 'Main'
+        proxies['Main']['all'].append('Main')
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
 
-    async def test_plan_command_changes_main_selector_and_requires_observed_readback(self):
+    async def test_observed_node_changes_recompute_cached_quota_and_provider_failure_clears_it(self):
         coordinator = object.__new__(OpenClashCoordinator)
-        coordinator.entry = SimpleNamespace(options={'main_group': 'Main', 'plan_mapping': '{"b":{"group":"Plan B"}}'})
-        coordinator.proxies = {'Main': {'type': 'Selector', 'all': ['Plan B'], 'now': 'Plan B'},
-                               'Plan B': {'all': ['B1']}}
-        coordinator.providers = {}
-        coordinator.nodes_ok = coordinator.quota_ok = True
-        coordinator.last_update_success = True
-        coordinator.active_subscription = 'b'
-        coordinator.async_request_refresh = AsyncMock()
-        coordinator.async_node_command = AsyncMock()
-        await coordinator.async_select_plan('b')
-        coordinator.async_node_command.assert_awaited_once_with('/select', {'group': 'Main', 'name': 'Plan B'})
-        coordinator.active_subscription = None
-        with self.assertRaises(HomeAssistantError):
-            await coordinator.async_select_plan('b')
-        coordinator.proxies['Main']['all'] = []
-        coordinator.async_node_command.reset_mock()
-        with self.assertRaises(HomeAssistantError):
-            await coordinator.async_select_plan('b')
-        coordinator.async_node_command.assert_not_awaited()
+        coordinator.fetch_lock = asyncio.Lock()
+        coordinator.entry = SimpleNamespace(data={'subscription_id': 'a'}, options={
+            'main_group': 'Main', 'plan_mapping': '{"a":{"group":"Main"}}'})
+        coordinator.quota_checked = float('inf')
+        coordinator.quota_fetch_ok = True
+        coordinator.quota_result = {'subscriptions': [
+            {'id': identity, 'name': name, 'available': True, 'upload': used,
+             'download': 0, 'total': 1000}
+            for identity, name, used in [('a', 'Source A', 10), ('b', 'Source B', 20)]]}
+        selected = 'A'
+        provider_failure = False
+
+        async def request(path):
+            if path == '/status':
+                return {'service_state': 'running', 'openclash_running': True, 'mihomo_available': True}
+            if path == '/configs':
+                return {'mode': 'rule'}
+            if path == '/proxies':
+                return {'proxies': {'Main': {'type': 'Selector', 'all': ['A', 'B'], 'now': selected},
+                                    'A': {'type': 'Shadowsocks'}, 'B': {'type': 'Shadowsocks'}}}
+            if provider_failure:
+                raise BridgeError('Unavailable')
+            return {'providers': {'Source A': {'proxies': [{'name': 'A'}]},
+                                  'Source B': {'proxies': [{'name': 'B'}]}}}
+
+        coordinator.client = SimpleNamespace(request=AsyncMock(side_effect=request))
+        await coordinator._async_update_data()
+        self.assertEqual(coordinator.quota['id'], 'a')
+        selected = 'B'
+        await coordinator._async_update_data()
+        self.assertEqual(coordinator.quota['id'], 'b')
+        self.assertEqual(coordinator.quota['used'], 20)
+        provider_failure = True
+        result = await coordinator._async_update_data()
+        self.assertTrue(coordinator.nodes_ok)
+        self.assertFalse(coordinator.quota_ok)
+        self.assertIsNone(coordinator.active_subscription)
+        self.assertEqual(result['quota'], {})
+
+    async def test_unprovable_routing_never_uses_a_sole_source(self):
+        collection = {'subscriptions': [{'id': 'only', 'name': 'Provider'}]}
+        providers = {'Provider': {'proxies': [{'name': 'A'}]}}
+        proxies = {'Main': {'type': 'Selector', 'all': ['A'], 'now': 'A'},
+                   'A': {'type': 'Shadowsocks'}}
+        self.assertEqual(active_plan('Main', collection, proxies, providers), 'only')
+        for kind in ('LoadBalance', 'Direct', 'Reject', 'Unknown'):
+            proxies['A'] = {'type': kind, 'all': ['A'], 'now': 'A'}
+            self.assertIsNone(active_plan('Main', collection, proxies, providers))
+        proxies['A'] = {'type': 'Direct'}
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
+        proxies['A'] = {'type': 'Shadowsocks'}
+        self.assertIsNone(active_plan('Main', collection, proxies, {}))
+        collection['discovery_error'] = {'code': 'discovery_failed'}
+        self.assertIsNone(active_plan('Main', collection, proxies, providers))
 
     async def test_dynamic_selects_reject_automatic_groups_and_removed_members(self):
         coordinator = MagicMock()
@@ -387,7 +412,7 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
         entry = MagicMock(domain='openclash_ha_control', entry_id='entry')
         added = MagicMock()
         await setup_selects(hass, entry, added)
-        self.assertEqual(sum(len(call.args[0]) for call in added.call_args_list), 3)
+        self.assertEqual(sum(len(call.args[0]) for call in added.call_args_list), 2)
         group = OpenClashSelect(coordinator, 'Group')
         await group.async_select_option('A')
         coordinator.async_node_command.assert_awaited_once_with('/select', {'group': 'Group', 'name': 'A'})

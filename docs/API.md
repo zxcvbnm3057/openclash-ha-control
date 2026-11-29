@@ -42,7 +42,7 @@ Errors are JSON containing `error.code` and `error.message`; clients must check 
 
 Raw quota values are exact bytes and Unix seconds. `null` is unknown, never zero. `updated_at` is the last successful sample; `last_attempt_at` and `last_error` describe the latest attempt. Cached data can remain `available=true` while `stale=true`. Warnings must require fresh valid data.
 
-The router is an OpenClash adapter: subscriptions come exclusively from current OpenClash UCI/YAML discovery. It retains bounded fetching, raw header parsing, stable private source IDs, caching, stale state and sanitized errors. Home Assistant owns subscription selection, quota calculations, zero/unlimited policy and display. Both `/quota` and `/quota/all` return HTTP 200 with the same full collection envelope, including an empty collection. No router subscription selection or manual subscription configuration exists.
+The router is an OpenClash adapter: subscriptions come exclusively from current OpenClash UCI/YAML discovery. It retains bounded fetching, raw header parsing, stable private source IDs, caching, stale state and sanitized errors. Home Assistant owns automatic node-to-source attribution, quota calculations, zero/unlimited policy and display. Both `/quota` and `/quota/all` return HTTP 200 with the same full collection envelope, including an empty collection. No router subscription selection or manual subscription configuration exists.
 
 Example (both endpoints):
 

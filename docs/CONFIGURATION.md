@@ -22,13 +22,13 @@ Subscription discovery follows current OpenClash UCI metadata, proxy-provider YA
 
 ## Home Assistant and cards
 
-Follow [HA installation](HA_INSTALLATION.md) for HACS, integration setup and dashboard examples. Authentication must match the router; changing HA authentication mode requires removing/re-adding the entry. Subscription selection and zero-total policy can be changed in integration options:
+Follow [HA installation](HA_INSTALLATION.md) for HACS, integration setup and dashboard examples. Authentication must match the router; changing HA authentication mode requires removing/re-adding the entry. Main Selector and zero-total policy can be changed in integration options:
 
-- Configure `main_group` and JSON `plan_mapping` in HA integration options. Each quota ID maps to a Mihomo group and/or provider.
-- Usage follows the main Selector's observed current group, or a direct node with explicit provider membership. Unknown/ambiguous mappings are unavailable; the legacy subscription ID never overrides actual routing.
+- Configure only `main_group` as the main Mihomo Selector. No subscription ID or plan mapping is required.
+- HA follows observed Selector/URLTest/Fallback members to a node, requires exactly one Mihomo provider containing it, and exactly one OpenClash quota source with that provider's exact name. Missing/ambiguous provenance, cycles, LoadBalance groups and discovery failures make quota unavailable, even with a sole quota record. There is no fallback.
 - Null values remain unknown. Zero total is unknown unless the provider explicitly defines unlimited service and the option is enabled.
 - Failed refreshes retain cached last-success values with stale metadata; stale data must not drive fresh-data alerts.
 
-The control card calls `openclash_ha_control.start` and `openclash_ha_control.stop` directly in both auth modes. A sole loaded integration entry is selected automatically; with multiple entries set `entry_id` in the card configuration or service data. Remove old REST entities/scripts to avoid registry collisions; preserve any locally referenced alert helpers until deliberately migrating them. Built-in integration entities work without custom cards.
+The control card calls `openclash_ha_control.start` and `openclash_ha_control.stop` directly in both auth modes. A sole loaded integration entry is selected automatically; with multiple entries set `entry_id` in the card configuration or service data. Built-in integration entities work without custom cards.
 
-Cards use actual HA entity IDs and optional integration `entry_id`, never router credentials. Both modules and `card-common.js` ship inside the integration. Configure the control card's service-state entity to show backend transitions across clients. This integration supplies node groups, mode/delay services and a subscription-plan select that changes the main Selector and confirms routing. Automatic groups are read-only; nested groups are not assumed to be the final egress node. Quota subscription IDs are not inferred to match Mihomo groups: explicitly map them and configure card `group_name` as the main Selector. Missing Recorder data is a history error, not invented uptime.
+Cards use actual HA entity IDs and optional integration `entry_id`, never router credentials. Both modules and `card-common.js` ship inside the integration and are installed by HACS. Configure the control card's service-state entity to show backend transitions across clients. Node tiles always show the configured main group's members; quota attribution never filters or redirects them. Configure card `group_name` as the main Selector. Automatic groups are read-only. Missing Recorder data is a history error, not invented uptime.

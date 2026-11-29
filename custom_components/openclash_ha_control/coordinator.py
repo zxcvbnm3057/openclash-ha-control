@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import BridgeError
 from .const import DOMAIN, OPERATION_TIMEOUT, POLL_SECONDS, QUOTA_SECONDS
 from .quota import select_quota
-from .plans import active_plan, parse_mapping, plan_target
+from .plans import active_plan
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +32,6 @@ class OpenClashCoordinator(DataUpdateCoordinator):
         self.quota = {}
         self.quota_ok = False
         self.quota_checked = 0.0
-        self.subscriptions = []
         self.quota_result = {"subscriptions": []}
         self.quota_fetch_ok = False
         self.providers = {}
@@ -60,9 +59,6 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                     records = result.get("subscriptions")
                     if not isinstance(records, list):
                         raise ValueError("Invalid subscription collection")
-                    self.subscriptions = [{"id": item["id"], "name": item.get("name") if isinstance(item.get("name"), str) else item["id"]}
-                                          for item in records
-                                          if isinstance(item, dict) and isinstance(item.get("id"), str)]
                     self.quota_fetch_ok = True
                 except (BridgeError, ValueError) as err:
                     self.quota_fetch_ok = False
@@ -90,11 +86,10 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                 self.nodes_ok = False
             self.active_subscription = None
             try:
-                mapping = parse_mapping(self.entry.options.get("plan_mapping", "{}"))
-                if self.nodes_ok:
-                    self.active_subscription = active_plan(self.entry.options.get("main_group", ""), mapping, self.proxies, self.providers)
+                if self.nodes_ok and self.quota_fetch_ok:
+                    self.active_subscription = active_plan(self.entry.options.get("main_group", ""), self.quota_result, self.proxies, self.providers)
                 if not self.active_subscription:
-                    raise ValueError("Current node has no unambiguous subscription mapping")
+                    raise ValueError("Current node has no unambiguous subscription source")
                 self.quota = select_quota(self.quota_result, self.active_subscription,
                                           self.entry.options.get("zero_total_unlimited", False))
                 self.quota_ok = self.quota_fetch_ok
@@ -102,22 +97,6 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                 self.quota = {}
                 self.quota_ok = False
             return {"status": status, "quota": self.quota}
-
-    async def async_select_plan(self, subscription):
-        try:
-            mapping = parse_mapping(self.entry.options.get("plan_mapping", "{}"))
-            main_group = self.entry.options.get("main_group", "")
-            await self.async_request_refresh()
-            if not self.last_update_success or not self.nodes_ok or subscription not in mapping:
-                raise ValueError("Plan unavailable")
-            target = plan_target(mapping[subscription], self.proxies.get(main_group, {}), self.proxies, self.providers)
-            if target is None:
-                raise ValueError("Mapped group or provider node is not a main Selector member")
-            await self.async_node_command("/select", {"group": main_group, "name": target})
-            if not self.last_update_success or self.active_subscription != subscription or not self.quota_ok:
-                raise ValueError("Cannot confirm active subscription")
-        except (ValueError, TypeError) as err:
-            raise HomeAssistantError(str(err)) from None
 
     async def async_node_command(self, path, data):
         try:
