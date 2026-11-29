@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.ipk
+secrets.yaml
+config.local.json
+*.log
+__pycache__/
+*.pyc
+*.private.pem

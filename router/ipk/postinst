@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+umask 077
+for required in /usr/lib/openclash-ha-bridge/api.lua /usr/lib/openclash-ha-bridge/bridge.lua /usr/lib/openclash-ha-bridge/core.lua /usr/lib/openclash-ha-bridge/discover.rb /usr/lib/openclash-ha-bridge/jwt.lua /usr/lib/openclash-ha-bridge/operations.lua /usr/lib/openclash-ha-bridge/platform.lua /usr/lib/openclash-ha-bridge/subscriptions.lua /usr/lib/openclash-ha-bridge/www/cgi-bin/api /usr/lib/lua/luci/controller/openclash_ha_bridge.lua /usr/lib/lua/luci/model/openclash_ha_bridge.lua /usr/lib/lua/luci/model/cbi/openclash_ha_bridge.lua /usr/lib/lua/luci/view/openclash_ha_bridge/controls.htm; do
+  [ -f "$required" ] || { echo "Incomplete package extraction: $required" >&2; exit 1; }
+done
+mkdir -p /etc/openclash-ha-bridge
+chmod 700 /etc/openclash-ha-bridge
+if [ -f /etc/openclash-ha-bridge/config.ipk-backup.json ]; then
+  cp -p /etc/openclash-ha-bridge/config.ipk-backup.json /etc/openclash-ha-bridge/config.json
+fi
+chmod 600 /etc/openclash-ha-bridge/config.json
+lua -e 'package.path="/usr/lib/openclash-ha-bridge/?.lua;"..package.path; local p=require("platform"); local c=assert(p.readjson(p.config_path),"configuration_unreadable"); p.core.migrate(c); p.atomic(p.config_path,c)'
+rm -f /tmp/luci-indexcache
+if [ -f /etc/openclash-ha-bridge/.ipk-was-running ]; then
+  /etc/init.d/openclash-ha-bridge start
+  rm -f /etc/openclash-ha-bridge/.ipk-was-running
+fi
+echo 'OpenClash HA Bridge installed. Open Services > OpenClash HA Bridge to configure.'
+echo 'Private configuration is preserved. Fresh installation does not automatically enable/start Bridge.'
+exit 0

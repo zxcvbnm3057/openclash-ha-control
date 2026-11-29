@@ -1,0 +1,44 @@
+{
+  "title": "OpenClash HA Control",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect OpenClash Bridge",
+        "description": "Enter the full bridge API base URL, for example http://192.168.1.1:8088/cgi-bin/api/api. Select none or jwt to match the router authentication mode. HTTP is allowed for a trusted LAN; HTTPS verifies certificates. Disable the legacy openclash.yaml package before enabling this integration.",
+        "data": {
+          "url": "Bridge API URL",
+          "auth_mode": "Authentication mode (none / jwt)",
+          "subscription_id": "Subscription ID (optional; blank selects a sole record)"
+        },
+        "data_description": {
+          "subscription_id": "Enter the stable subscription ID from the router. This selects exactly that record from /quota/all; it never silently falls back to another subscription."
+        }
+      },
+      "public_key": {
+        "title": "Install the public key on the router",
+        "description": "Copy this entire public PEM into the router public_key_file and enable auth.mode jwt. Never copy a private key to the router. Confirm only after JWT authentication is enabled at {url}. The next request checks /health with a signed token.\n\n```\n{public_key}\n```\n\nThe private key remains in flow memory until this confirmation succeeds, then is saved in Home Assistant's private .storage file."
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTP(S) URL without credentials, query or fragment.",
+      "invalid_auth": "Router rejected authentication. Check the selected mode; for JWT check the public PEM and router clock.",
+      "cannot_connect": "Cannot reach the bridge. Check its URL, network and TLS certificate.",
+      "cannot_store": "Home Assistant could not save the private signing key. Check storage permissions."
+    },
+    "abort": {
+      "already_configured": "This bridge URL is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Subscription selection",
+        "description": "Choose a stable ID from /quota/all. Blank selects only a sole record. Zero total is unknown unless the provider explicitly defines unlimited.",
+        "data": {
+          "subscription_id": "Subscription ID (optional)",
+          "zero_total_unlimited": "Treat zero total as unlimited"
+        }
+      }
+    }
+  }
+}

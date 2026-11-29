@@ -1,0 +1,10 @@
+{
+  "Package": "luci-app-openclash-ha-bridge",
+  "Version": "0.2.0-11",
+  "Architecture": "all",
+  "Section": "luci",
+  "Priority": "optional",
+  "Maintainer": "OpenClash HA Control contributors",
+  "Depends": "luci-compat, lua, luci-lib-jsonc, libuci-lua, luci-lib-nixio, curl, ca-bundle, uhttpd, ubus, uci, procd, coreutils-timeout, openssl-util, luci-app-openclash",
+  "Description": "OpenClash Home Assistant Bridge with LuCI settings and RSA JWT authentication"
+}

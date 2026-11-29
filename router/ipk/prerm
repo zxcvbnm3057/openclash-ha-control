@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+if [ -x /etc/init.d/openclash-ha-bridge ]; then
+  /etc/init.d/openclash-ha-bridge stop
+  if [ "${1:-}" != upgrade ]; then /etc/init.d/openclash-ha-bridge disable; fi
+fi
+exit 0

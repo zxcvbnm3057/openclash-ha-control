@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+*.lua text eol=lf
+*.js text eol=lf
+*.yaml text eol=lf
+router/files/etc/init.d/* text eol=lf
+router/files/usr/lib/openclash-ha-bridge/cgi-bin/* text eol=lf

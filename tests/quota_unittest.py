@@ -1,0 +1,57 @@
+"""Pure quota policy cases; runnable without Home Assistant."""
+
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    "quota", Path(__file__).parents[1] / "custom_components" / "openclash_ha_control" / "quota.py")
+quota = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(quota)
+
+
+class QuotaTest(unittest.TestCase):
+    def record(self, **values):
+        return dict(id="stable", available=True, upload=5368709120,
+                    download=10737418240, total=536870912000, **values)
+
+    def test_exact_bytes_and_no_mutation(self):
+        record = self.record()
+        result = quota.calculate_quota(record)
+        self.assertEqual(result["used"], 16106127360)
+        self.assertEqual(result["remaining"], 520764784640)
+        self.assertEqual(result["remaining_percent"], 97)
+        self.assertIsNone(result["expire"])
+        self.assertNotIn("used", record)
+
+    def test_zero_and_explicit_unlimited(self):
+        record = dict(upload=0, download=0, total=0, expire=0)
+        self.assertEqual(quota.calculate_quota(record)["quota_type"], "unknown")
+        result = quota.calculate_quota(record, True)
+        self.assertEqual(result["quota_type"], "unlimited")
+        self.assertIsNone(result["remaining"])
+        self.assertIsNone(result["remaining_percent"])
+        self.assertIsNone(result["expire"])
+
+    def test_null_overflow_and_invalid_bytes(self):
+        for value in (None, True, -1, 1.5, "1", quota.MAX_BYTES + 1):
+            with self.assertRaises(ValueError):
+                quota.calculate_quota(dict(upload=value, download=0, total=1))
+        with self.assertRaises(ValueError):
+            quota.calculate_quota(dict(upload=quota.MAX_BYTES, download=1, total=1))
+        self.assertEqual(quota.calculate_quota(dict(upload=quota.MAX_BYTES, download=0,
+                                                   total=quota.MAX_BYTES))["used"], quota.MAX_BYTES)
+
+    def test_overdraw_and_selection(self):
+        record = dict(id="a", available=True, upload=11, download=9, total=10)
+        result = quota.select_quota(dict(subscriptions=[record]))
+        self.assertEqual((result["used"], result["remaining"], result["remaining_percent"]), (20, 0, 0))
+        for records, identity in (([], ""), ([record, dict(record, id="b")], ""), ([record], "missing")):
+            with self.assertRaises(ValueError):
+                quota.select_quota(dict(subscriptions=records), identity)
+        self.assertEqual(quota.select_quota(dict(subscriptions=[record]), "a")["id"], "a")
+        self.assertFalse(quota.select_quota(dict(subscriptions=[dict(id="a", available=False)]))["available"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,19 @@
+{
+  "name": "openclash-ha-control",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/test.mjs",
+    "format:router": "node scripts/format-router.mjs",
+    "build": "node scripts/build.mjs",
+    "build:ha": "node scripts/build-ha.mjs",
+    "build:ipk": "node scripts/check.mjs && node scripts/build-ipk.mjs && node scripts/test.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "@lezer/python": "1.1.18",
+    "fengari": "0.1.5",
+    "yaml": "2.8.2"
+  }
+}

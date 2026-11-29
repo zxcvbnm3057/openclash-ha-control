@@ -1,0 +1,102 @@
+// Shared helpers deliberately have no browser or Home Assistant imports.
+export class TimeoutError extends Error {
+  constructor() { super('Request timed out; the backend operation may still be running.'); this.name = 'TimeoutError'; }
+}
+
+export function withTimeout(promise, milliseconds = 10000) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new TimeoutError()), milliseconds); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+export function errorText(error) {
+  return String(error?.message || error?.code || error || 'Unavailable');
+}
+
+export function entityId(value, domain, key) {
+  if (typeof value !== 'string' || !new RegExp(`^${domain}\\.[a-z0-9_]+$`).test(value)) {
+    throw new Error(`${key} must be a ${domain} entity ID.`);
+  }
+  return value;
+}
+
+export function boundedNumber(value, fallback, min, max, key) {
+  const number = value ?? fallback;
+  if (!Number.isFinite(number) || number < min || number > max) throw new Error(`${key} must be ${min}–${max}.`);
+  return number;
+}
+
+export function available(entity) {
+  return !!entity && !['unknown', 'unavailable', ''].includes(entity.state);
+}
+
+export function binaryValue(state) {
+  if (state === 'on') return 1;
+  if (state === 'off') return 0;
+  return null;
+}
+
+export async function responseService(hass, service, data, timeout = 10000) {
+  if (typeof hass?.callWS !== 'function') throw new Error('Home Assistant WebSocket is unavailable.');
+  const result = await withTimeout(hass.callWS({
+    type: 'call_service', domain: 'clash_controller', service,
+    service_data: data, return_response: true,
+  }), timeout);
+  if (!result || typeof result.response !== 'object' || !result.response) throw new Error('Missing HA service response.');
+  return result.response;
+}
+
+export async function apiGet(hass, config, endpoint) {
+  const result = await responseService(hass, 'api_call_service', {
+    device_id: config.device_id, api_endpoint: endpoint, api_method: 'GET',
+  }, config.request_timeout);
+  if (!result.response || typeof result.response !== 'object' || Array.isArray(result.response)) {
+    throw new Error('Invalid Clash API detail response.');
+  }
+  return result.response;
+}
+
+export function element(tag, text, attributes = {}) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
+}
+
+export function button(text, action, disabled = false) {
+  const node = element('button', text, { type: 'button' });
+  node.disabled = disabled;
+  node.addEventListener('click', action);
+  return node;
+}
+
+export const cardStyle = `
+  :host { display:block; color:var(--primary-text-color); }
+  ha-card { padding:16px; }
+  h2 { margin:0; font-size:1.2rem; }
+  p { overflow-wrap:anywhere; }
+  button, select { font:inherit; color:inherit; background:var(--card-background-color,white);
+    border:1px solid var(--divider-color,#888); border-radius:6px; padding:8px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  button:focus-visible, select:focus-visible { outline:2px solid var(--primary-color); }
+  .toggle { width:100%; text-align:start; border:0; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; }
+  .row > :first-child { overflow-wrap:anywhere; min-width:0; }
+  .error { color:var(--error-color,#b00020); }
+  .muted { color:var(--secondary-text-color); }
+  .nodes { max-height:28rem; overflow:auto; }
+  .nodes button { width:100%; text-align:start; }
+  .selected { border-color:var(--primary-color); }
+  svg { width:100%; height:100px; }
+`;
+
+export const HTMLElementBase = globalThis.HTMLElement || class {};
+
+export function registerCard(name, constructor, description) {
+  if (!globalThis.customElements) return;
+  if (!customElements.get(name)) customElements.define(name, constructor);
+  const cards = globalThis.customCards ||= [];
+  if (!cards.some(card => card.type === name)) cards.push({ type: name, name, description });
+}

@@ -1,0 +1,26 @@
+start:
+  name: Start OpenClash
+  description: Persist enabled intent and wait up to 190 seconds for confirmed runtime. Errors propagate to calling scripts.
+  fields:
+    entry_id:
+      name: Config entry
+      description: Required when more than one router is configured.
+      selector:
+        config_entry:
+          integration: openclash_ha_control
+stop:
+  name: Stop OpenClash
+  description: Persist disabled intent and wait up to 190 seconds for confirmed shutdown.
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: openclash_ha_control
+refresh:
+  name: Refresh quota
+  description: Request fresh subscription quota and wait for the router worker to finish.
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: openclash_ha_control

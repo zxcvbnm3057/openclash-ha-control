@@ -1,0 +1,44 @@
+{
+  "title": "OpenClash HA Control",
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接 OpenClash Bridge",
+        "description": "输入完整 API 地址，例如 http://192.168.1.1:8088/cgi-bin/api/api。认证方式 none（免认证）或 jwt 必须与路由器一致。可信局域网允许使用 HTTP；HTTPS 始终验证证书。启用本集成前请停用旧版 openclash.yaml 包。",
+        "data": {
+          "url": "Bridge API 地址",
+          "auth_mode": "认证方式（none 免认证 / jwt 签名）",
+          "subscription_id": "订阅 ID（可选，留空仅选择唯一记录）"
+        },
+        "data_description": {
+          "subscription_id": "输入路由器中的稳定订阅 ID，集成将从 /quota/all 精确选择该记录，不会自动切换至其他订阅。"
+        }
+      },
+      "public_key": {
+        "title": "在路由器安装公钥",
+        "description": "将下面完整的 PEM 公钥保存到路由器 public_key_file 指向的文件，并设置 auth.mode 为 jwt。不要将私钥复制到路由器。请在 {url} 启用 JWT 后确认；下一步将使用签名令牌访问 /health 验证连接。\n\n```\n{public_key}\n```\n\n确认成功前，私钥仅保存在配置流程内存中；随后存入 Home Assistant 的私有 .storage 文件。"
+      }
+    },
+    "error": {
+      "invalid_url": "请输入不带用户名、密码、查询参数或片段的 HTTP(S) 地址。",
+      "invalid_auth": "路由器拒绝认证，请检查所选认证方式；JWT 模式还需检查公钥和路由器时间。",
+      "cannot_connect": "无法访问 Bridge，请检查地址、网络和 TLS 证书。",
+      "cannot_store": "无法保存私钥，请检查 Home Assistant 存储权限。"
+    },
+    "abort": {
+      "already_configured": "此 Bridge 地址已配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "订阅选择",
+        "description": "选择 /quota/all 中的稳定 ID。留空仅选择唯一记录。总量为零时默认未知，仅在服务商明确表示不限量时启用对应选项。",
+        "data": {
+          "subscription_id": "订阅 ID（可选）",
+          "zero_total_unlimited": "将零总量视为不限量"
+        }
+      }
+    }
+  }
+}

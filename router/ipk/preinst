@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+umask 077
+mkdir -p /etc/openclash-ha-bridge
+chmod 700 /etc/openclash-ha-bridge
+if [ -f /etc/openclash-ha-bridge/config.json ]; then
+  cp -p /etc/openclash-ha-bridge/config.json /etc/openclash-ha-bridge/config.ipk-backup.json
+fi
+if [ -x /etc/init.d/openclash-ha-bridge ] && /etc/init.d/openclash-ha-bridge running >/dev/null 2>&1; then
+  touch /etc/openclash-ha-bridge/.ipk-was-running
+  /etc/init.d/openclash-ha-bridge stop
+fi
+exit 0

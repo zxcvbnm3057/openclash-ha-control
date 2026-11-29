@@ -1,0 +1,21 @@
+<% local tr = require('luci.model.openclash_ha_bridge').tr %>
+<div class="cbi-value"><div class="cbi-value-title"><%=tr('Bridge service')%></div>
+<div class="cbi-value-field">
+<button type="button" class="cbi-button cbi-button-apply" onclick="bridgeCommand('start')"><%=tr('Start Bridge')%></button>
+<button type="button" class="cbi-button cbi-button-reset" onclick="bridgeCommand('stop')"><%=tr('Stop Bridge')%></button>
+<button type="button" class="cbi-button" onclick="location.reload()"><%=tr('Refresh status')%></button>
+<p id="bridge-result" role="status"></p>
+</div></div>
+<script type="text/javascript">
+function bridgeCommand(action) {
+  var result = document.getElementById('bridge-result');
+  result.textContent = <%=require('luci.jsonc').stringify(tr('Waiting for Bridge command…'))%>;
+  var request = new XMLHttpRequest();
+  request.open('POST', '<%=luci.dispatcher.build_url("admin", "services", "openclash-ha-bridge", "action")%>', true);
+  request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  request.timeout = 20000;
+  request.onload = function() { result.textContent = request.status === 200 || request.status === 400 ? request.responseText : <%=require('luci.jsonc').stringify(tr('Request failed. Check LuCI session and router logs.'))%>; };
+  request.onerror = request.ontimeout = function() { result.textContent = <%=require('luci.jsonc').stringify(tr('Request failed or timed out. Refresh status before retrying.'))%>; };
+  request.send('token=' + encodeURIComponent('<%=token%>') + '&action=' + encodeURIComponent(action));
+}
+</script>

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenClash HA Bridge private configuration",
+  "type": "object",
+  "required": [
+    "auth",
+    "listen_address",
+    "port"
+  ],
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "read_token"
+        ]
+      },
+      {
+        "required": [
+          "write_token"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "auth": {
+      "type": "object",
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "none",
+            "jwt"
+          ],
+          "default": "none"
+        },
+        "public_key_file": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 512,
+          "description": "Manually installed RSA public PEM, at least 2048 bits. Never a private key."
+        },
+        "issuer": {
+          "const": "openclash-ha-control"
+        },
+        "audience": {
+          "const": "openclash-ha-bridge"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "jwt"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "public_key_file",
+              "issuer",
+              "audience"
+            ]
+          }
+        }
+      ],
+      "description": "none permits unauthenticated queries and control. jwt accepts only RS256 JWT bearer tokens, with no fallback. Old configurations are migrated on load and persisted on package upgrade or UI save."
+    },
+    "listen_address": {
+      "type": "string",
+      "description": "Explicit assigned LAN IPv4 address; wildcard and multicast are rejected."
+    },
+    "listener_configured": {
+      "type": "boolean",
+      "description": "Set on listener save so LAN detection does not replace an explicitly saved default address."
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 8088
+    }
+  }
+}
