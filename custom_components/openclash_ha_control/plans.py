@@ -41,6 +41,14 @@ def attribution(main_group, collection, proxies, providers, source_mapping=None)
         current = node["now"]
     else:
         return None, "selected_group_cycle"
+    config_sources = collection.get("config_sources", [])
+    config_nodes = collection.get("config_nodes", [])
+    if (not collection.get("config_error")
+            and isinstance(config_sources, list) and len(config_sources) == 1
+            and isinstance(config_nodes, list) and current in config_nodes):
+        matches = [r for r in records if r.get("id") == config_sources[0]]
+        if len(matches) == 1:
+            return config_sources[0], None
     owners = [name for name, provider in providers.items()
               if isinstance(provider, dict) and isinstance(provider.get("proxies"), list)
               and any(isinstance(node, dict) and node.get("name") == current
@@ -48,13 +56,6 @@ def attribution(main_group, collection, proxies, providers, source_mapping=None)
     if not owners:
         if collection.get("config_error"):
             return None, collection["config_error"]
-        config_sources = collection.get("config_sources", [])
-        config_nodes = collection.get("config_nodes", [])
-        if (isinstance(config_sources, list) and len(config_sources) == 1
-                and isinstance(config_nodes, list) and current in config_nodes):
-            matches = [r for r in records if r.get("id") == config_sources[0]]
-            if len(matches) == 1:
-                return config_sources[0], None
         return None, "node_provider_not_found"
     if len(owners) != 1:
         return None, "node_provider_ambiguous"

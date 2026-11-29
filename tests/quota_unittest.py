@@ -21,7 +21,14 @@ class QuotaTest(unittest.TestCase):
         collection = {"subscriptions": [{"id": "a", "name": "Config"}],
                       "config_sources": ["a"], "config_nodes": ["A"]}
         self.assertEqual(plans.attribution("Main", collection, proxies, {}), ("a", None))
+        providers = {"default": {"proxies": [{"name": "A"}]},
+                     "compatible": {"proxies": [{"name": "A"}]}}
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers), ("a", None))
+        collection["config_error"] = "config_nodes_parse_failed"
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers)[1], "node_provider_ambiguous")
+        collection.pop("config_error")
         collection["config_nodes"] = ["Other"]
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers)[1], "node_provider_ambiguous")
         self.assertEqual(plans.attribution("Main", collection, proxies, {})[1], "node_provider_not_found")
         collection["config_nodes"] = ["A"]
         collection["config_sources"] = ["a", "b"]
