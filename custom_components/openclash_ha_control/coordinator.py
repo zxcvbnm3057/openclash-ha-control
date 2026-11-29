@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import BridgeError
 from .const import DOMAIN, OPERATION_TIMEOUT, POLL_SECONDS, QUOTA_SECONDS
 from .quota import select_quota
-from .plans import active_plan, infer_main_group
+from .plans import attribution, infer_main_group
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,15 +84,20 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                         self.providers = provider_data.get("providers", {})
                         if not isinstance(self.providers, dict):
                             self.providers = {}
-                    except BridgeError:
+                    except BridgeError as err:
                         self.providers = {}
+                        _LOGGER.warning("OpenClash provider update failed: %s", err)
             except BridgeError as err:
                 self.nodes_ok = False
                 _LOGGER.warning("OpenClash node update failed: %s", err)
             self.active_subscription = None
             try:
                 if self.nodes_ok and self.quota_fetch_ok:
-                    self.active_subscription = active_plan(self.main_group, self.quota_result, self.proxies, self.providers)
+                    self.active_subscription, reason = attribution(
+                        self.main_group, self.quota_result, self.proxies, self.providers,
+                        self.entry.options.get("source_mapping", {}))
+                    if not self.active_subscription and self.main_group:
+                        raise ValueError(reason)
                 if not self.active_subscription:
                     raise ValueError("Cannot infer main Selector; specify main_group in integration options"
                                      if not self.main_group else

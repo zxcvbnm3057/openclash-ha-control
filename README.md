@@ -1,6 +1,6 @@
 # OpenClash HA Control
 
-Home Assistant integration **0.4.1**, router Bridge/LuCI IPK **0.3.0-1**, and two bundled dashboard cards. Bridge adapts OpenClash and Mihomo; HA owns service control, subscription quota, node selectors, mode and bounded latency tests. Browsers communicate only with HA. No separate node integration is required.
+Home Assistant integration **0.4.1**, router Bridge/LuCI IPK **0.3.0-2**, and two bundled dashboard cards. Bridge adapts OpenClash and Mihomo; HA owns service control, subscription quota, node selectors, mode and bounded latency tests. Browsers communicate only with HA. No separate node integration is required.
 
 ## Install
 

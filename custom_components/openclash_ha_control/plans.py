@@ -1,5 +1,77 @@
 """Resolve observed node provenance without choosing a subscription."""
 
+import unicodedata
+
+
+def source_name(value):
+    name = unicodedata.normalize("NFKC", value).strip().casefold()
+    for suffix in (".yaml", ".yml"):
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
+
+def attribution(main_group, collection, proxies, providers, source_mapping=None):
+    main = proxies.get(main_group)
+    if not isinstance(main, dict) or main.get("type") != "Selector":
+        return None, "main_selector_not_found"
+    records = collection.get("subscriptions")
+    if collection.get("discovery_error"):
+        return None, "subscription_discovery_failed"
+    if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
+        return None, "invalid_subscription_collection"
+    if not records:
+        return None, "no_subscription_sources"
+    current = main_group
+    visited = set()
+    while current not in visited:
+        visited.add(current)
+        node = proxies.get(current)
+        if not isinstance(node, dict):
+            return None, "selected_node_missing"
+        if "all" not in node:
+            if node.get("type") in (None, "Direct", "Reject", "RejectDrop", "Pass"):
+                return None, "selected_node_has_no_subscription"
+            break
+        if (node.get("type") not in ("Selector", "URLTest", "Fallback")
+                or not isinstance(node.get("all"), list)
+                or not isinstance(node.get("now"), str)
+                or node["now"] not in node["all"]):
+            return None, "selected_group_not_attributable"
+        current = node["now"]
+    else:
+        return None, "selected_group_cycle"
+    owners = [name for name, provider in providers.items()
+              if isinstance(provider, dict) and isinstance(provider.get("proxies"), list)
+              and any(isinstance(node, dict) and node.get("name") == current
+                      for node in provider["proxies"])]
+    if not owners:
+        if collection.get("config_error"):
+            return None, collection["config_error"]
+        config_sources = collection.get("config_sources", [])
+        config_nodes = collection.get("config_nodes", [])
+        if (isinstance(config_sources, list) and len(config_sources) == 1
+                and isinstance(config_nodes, list) and current in config_nodes):
+            matches = [r for r in records if r.get("id") == config_sources[0]]
+            if len(matches) == 1:
+                return config_sources[0], None
+        return None, "node_provider_not_found"
+    if len(owners) != 1:
+        return None, "node_provider_ambiguous"
+    owner = owners[0]
+    matches = [r for r in records if r.get("name") == owner]
+    if not matches:
+        matches = [r for r in records if isinstance(r.get("name"), str)
+                   and source_name(r["name"]) == source_name(owner)]
+    if len(matches) != 1:
+        mapped = (source_mapping or {}).get(owner)
+        if mapped:
+            matches = [r for r in records if r.get("id") == mapped]
+        if len(matches) != 1:
+            return None, "provider_source_ambiguous" if matches else "provider_source_not_found"
+    identity = matches[0].get("id")
+    return (identity, None) if isinstance(identity, str) and identity else (None, "subscription_id_missing")
+
 
 def infer_main_group(proxies, mode):
     if mode == "direct":
@@ -19,41 +91,4 @@ def infer_main_group(proxies, mode):
 
 
 def active_plan(main_group, collection, proxies, providers):
-    main = proxies.get(main_group, {})
-    if not isinstance(main, dict) or main.get("type") != "Selector":
-        return None
-    current = main_group
-    visited = set()
-    while current not in visited:
-        visited.add(current)
-        node = proxies.get(current)
-        if not isinstance(node, dict):
-            return None
-        if "all" not in node:
-            if node.get("type") in (None, "Direct", "Reject", "RejectDrop", "Pass"):
-                return None
-            break
-        members = node.get("all")
-        selected = node.get("now")
-        if (node.get("type") not in ("Selector", "URLTest", "Fallback")
-                or not isinstance(members, list) or not isinstance(selected, str)
-                or selected not in members):
-            return None
-        current = selected
-    else:
-        return None
-    owners = [name for name, provider in providers.items()
-              if isinstance(provider, dict) and isinstance(provider.get("proxies"), list)
-              and any(isinstance(node, dict) and node.get("name") == current
-                      for node in provider["proxies"])]
-    if len(owners) != 1:
-        return None
-    records = collection.get("subscriptions")
-    if (collection.get("discovery_error") or not isinstance(records, list)
-            or any(not isinstance(record, dict) for record in records)):
-        return None
-    matches = [record for record in records if record.get("name") == owners[0]]
-    if len(matches) != 1:
-        return None
-    identity = matches[0].get("id")
-    return identity if isinstance(identity, str) and identity else None
+    return attribution(main_group, collection, proxies, providers)[0]

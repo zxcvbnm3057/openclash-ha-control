@@ -1,6 +1,6 @@
 # Home Assistant installation (0.4.1)
 
-Use `dist/openclash-ha-control-ha-0.4.1.tar.gz` and its SHA-256 sidecar with router IPK 0.3.0-1. No local Python environment is required to build or install this package. From this project, `npm run build:ha` uses Node.js and native `tar`; `npm run check` and `npm test` validate sources without running Python. Build staging stays inside the project and is removed after building.
+Use `dist/openclash-ha-control-ha-0.4.1.tar.gz` and its SHA-256 sidecar with router IPK 0.3.0-2. No local Python environment is required to build or install this package. From this project, `npm run build:ha` uses Node.js and native `tar`; `npm run check` and `npm test` validate sources without running Python. Build staging stays inside the project and is removed after building.
 
 ## Install
 
@@ -66,7 +66,7 @@ Use the exact API group name. The card expands to list members, tests at most fo
 
 With `remaining_percent_entity`, clicking the percentage expands this card itself. Two-column node tiles always show the main group's members, highlight its selected member, and display each latency test result. The retest button tests every listed member. There is no subscription dropdown. Selecting a tile writes only the configured group and verifies readback; HA then derives quota from the observed routing. This custom card does not change HA's standard sensor more-info dialog.
 
-HA follows nested Selector, URLTest and Fallback `now` members to a concrete node. Fixed `/providers/proxies` supplies provider membership; exactly one provider and one `/quota/all` source with the same exact name are required. YAML-discovered HTTP providers already use their provider names as source names. OpenClash UCI sources with different names cannot be safely attributed and remain unavailable. Unknown nodes, DIRECT/REJECT, cycles, LoadBalance, duplicate providers/source names and discovery errors make quota unavailable. A sole quota record is never a fallback. Missing provider responses clear attribution on the next poll. Node tiles remain usable when quota attribution is unavailable.
+HA follows nested Selector, URLTest and Fallback `now` members to a concrete node. Fixed `/providers/proxies` supplies provider membership. Exactly one provider is required; source names match exactly first, then uniquely after case/Unicode normalization, trimming and removal of YAML suffixes. If names still cannot be matched, configure the optional `source_mapping` JSON in integration options, for example `{"Provider":"auto_source_id"}`. The service-state entity exposes provider names, source IDs/names and the specific attribution error even when quota sensors are unavailable. Unknown nodes, DIRECT/REJECT, cycles, LoadBalance, ambiguous provider membership and discovery errors make quota unavailable. A sole quota record is never a fallback. Missing provider responses clear attribution on the next poll. Node tiles remain usable when quota attribution is unavailable.
 
 For Mushroom dashboard alerts, use the [README conditional-card example](../README.md#dashboard-alerts-mushroom).
 

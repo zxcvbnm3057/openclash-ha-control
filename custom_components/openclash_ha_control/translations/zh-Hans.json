@@ -29,11 +29,13 @@
     "step": {
       "init": {
         "title": "自动配额归属",
-        "description": "配置主 Selector 名称。配额根据当前节点的唯一 provider 归属和精确匹配的 OpenClash 来源名称自动确定。归属未知或冲突时显示不可用；零总量默认未知。",
+        "description": "默认留空自动推断。来源名称先精确匹配，再忽略大小写、全半角、首尾空格和 YAML 后缀。失败时可填写 provider 名称到订阅 ID 的 JSON 映射；名称和 ID 见 Service state 实体属性。零总量默认未知。",
         "data": {
           "zero_total_unlimited": "将零总量视为不限量",
-          "main_group": "手动指定主 Selector（留空自动推断）"
-        }
+          "main_group": "手动指定主 Selector（留空自动推断）",
+          "source_mapping": "自动匹配失败时的 provider → 订阅 ID 映射（JSON）"
+        },
+        "error": {"invalid_source_mapping": "请输入 provider 名称到订阅来源 ID 的 JSON 对象。"}
       }
     }
   }

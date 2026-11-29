@@ -15,6 +15,32 @@ plans_spec.loader.exec_module(plans)
 
 
 class QuotaTest(unittest.TestCase):
+    def test_inline_nodes_require_explicit_current_config_provenance(self):
+        proxies = {"Main": {"type": "Selector", "all": ["A"], "now": "A"},
+                   "A": {"type": "Shadowsocks"}}
+        collection = {"subscriptions": [{"id": "a", "name": "Config"}],
+                      "config_sources": ["a"], "config_nodes": ["A"]}
+        self.assertEqual(plans.attribution("Main", collection, proxies, {}), ("a", None))
+        collection["config_nodes"] = ["Other"]
+        self.assertEqual(plans.attribution("Main", collection, proxies, {})[1], "node_provider_not_found")
+        collection["config_nodes"] = ["A"]
+        collection["config_sources"] = ["a", "b"]
+        self.assertEqual(plans.attribution("Main", collection, proxies, {})[1], "node_provider_not_found")
+
+    def test_attribution_normalizes_names_and_uses_mapping_only_as_fallback(self):
+        proxies = {"Main": {"type": "Selector", "all": ["A"], "now": "A"},
+                   "A": {"type": "Shadowsocks"}}
+        providers = {"Provider": {"proxies": [{"name": "A"}]}}
+        collection = {"subscriptions": [{"id": "a", "name": " PROVIDER.yaml "}]}
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers), ("a", None))
+        collection["subscriptions"][0]["name"] = "Different"
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers)[1], "provider_source_not_found")
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers,
+                                          {"Provider": "a"}), ("a", None))
+        self.assertEqual(plans.attribution("Main", collection, proxies, {})[1], "node_provider_not_found")
+        providers["Other"] = providers["Provider"]
+        self.assertEqual(plans.attribution("Main", collection, proxies, providers)[1], "node_provider_ambiguous")
+
     def test_main_group_inference_uses_mode_and_unique_root(self):
         proxies = {
             "GLOBAL": {"type": "Selector", "all": ["Main", "DIRECT"]},

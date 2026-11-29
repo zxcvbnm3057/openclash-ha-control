@@ -29,11 +29,13 @@
     "step": {
       "init": {
         "title": "Automatic quota attribution",
-        "description": "Set the main Selector. Quota follows its current node through unique provider membership and an exact OpenClash source name. Missing or ambiguous provenance makes quota unavailable. Zero total is unknown unless explicitly defined as unlimited.",
+        "description": "Leave overrides empty for automatic detection. Source names match exactly first, then by case, Unicode width, whitespace and YAML suffix. If matching fails, use a JSON provider-to-source ID mapping; find names and IDs in the service-state entity attributes. Zero total is unknown unless explicitly defined as unlimited.",
         "data": {
           "zero_total_unlimited": "Treat zero total as unlimited",
-          "main_group": "Main Selector override (leave empty for automatic detection)"
-        }
+          "main_group": "Main Selector override (leave empty for automatic detection)",
+          "source_mapping": "Fallback provider-to-source ID mapping (JSON)"
+        },
+        "error": {"invalid_source_mapping": "Enter a JSON object mapping provider names to subscription source IDs."}
       }
     }
   }

@@ -1,6 +1,6 @@
 # Router IPK / LuCI installation
 
-Current package: `luci-app-openclash-ha-bridge_0.3.0-1_all.ipk`. Architecture `all` contains interpreted source, not CPU-specific binaries. Target feeds must supply the dependencies in `router/ipk/control.json`: OpenClash, luci-compat, Lua/UCI/nixio/JSON, curl/CA bundle, uhttpd, procd/ubus, timeout and OpenSSL. Optional Ruby YAML supports provider discovery; sources are never manually configured in Bridge. Do not bypass missing dependencies with force flags.
+Current package: `luci-app-openclash-ha-bridge_0.3.0-2_all.ipk`. Architecture `all` contains interpreted source, not CPU-specific binaries. Target feeds must supply the dependencies in `router/ipk/control.json`: OpenClash, luci-compat, Lua/UCI/nixio/JSON, curl/CA bundle, uhttpd, procd/ubus, timeout and OpenSSL. Ruby YAML supports provider discovery and inline-node source attribution; sources are never manually configured in Bridge. Do not bypass missing dependencies with force flags.
 
 ## Install and configure
 

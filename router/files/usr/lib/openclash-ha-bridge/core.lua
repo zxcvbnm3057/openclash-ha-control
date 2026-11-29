@@ -116,6 +116,7 @@ function M.authorize(c, method, token)
 end
 function M.cached(source, old, now, values, err, null)
   local out={id=source.id,name=source.name}
+  out.config_file=source.config_file
   for _,k in ipairs({'upload','download','total','expire','updated_at'}) do
     out[k]=(values and values[k]) or (not values and old and old[k]) or null
   end

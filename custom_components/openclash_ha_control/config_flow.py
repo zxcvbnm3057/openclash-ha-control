@@ -1,5 +1,6 @@
 """Connect without authentication or pair a per-router RSA identity."""
 
+import json
 import secrets
 
 import voluptuous as vol
@@ -84,11 +85,22 @@ class OpenClashOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data={
-                key: value for key, value in user_input.items()
-                if key in ("main_group", "zero_total_unlimited")})
+            try:
+                mapping = json.loads(user_input.get("source_mapping", "{}") or "{}")
+                if not isinstance(mapping, dict) or any(
+                        not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip()
+                        for k, v in mapping.items()):
+                    raise ValueError("Invalid source mapping")
+            except (ValueError, TypeError):
+                errors["source_mapping"] = "invalid_source_mapping"
+            else:
+                return self.async_create_entry(title="", data={
+                    **{key: value for key, value in user_input.items()
+                       if key in ("main_group", "zero_total_unlimited")},
+                    "source_mapping": mapping})
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Optional("zero_total_unlimited", default=self.config_entry.options.get(
                 "zero_total_unlimited", False)): bool,
             vol.Optional("main_group", default=self.config_entry.options.get("main_group", "")): str,
+            vol.Optional("source_mapping", default=json.dumps(self.config_entry.options.get("source_mapping", {}))): str,
         }), errors=errors)

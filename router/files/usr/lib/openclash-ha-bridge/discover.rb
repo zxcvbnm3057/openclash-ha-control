@@ -13,6 +13,12 @@ def json(value)
 end
 begin
   document = YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [], permitted_symbols: [], aliases: true)
+  if ARGV[1] == '--nodes'
+    nodes = document.is_a?(Hash) ? document.fetch('proxies', []) : []
+    raise 'invalid proxies' unless nodes.is_a?(Array)
+    puts json(nodes.map { |node| node['name'] if node.is_a?(Hash) && node['name'].is_a?(String) }.compact)
+    exit
+  end
   providers = document.is_a?(Hash) ? document.fetch('proxy-providers', {}) : {}
   raise 'invalid providers' unless providers.is_a?(Hash)
   result = providers.sort_by { |name,_| name.to_s }.map do |name, p|

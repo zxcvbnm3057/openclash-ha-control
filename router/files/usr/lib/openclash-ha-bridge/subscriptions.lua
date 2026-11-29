@@ -35,7 +35,7 @@ function M.sources(c)
       local url,name=raw:match('^(.-)#name=(.+)$'); url=url or raw
       -- Several unnamed URLs have no durable identity; require explicit IDs.
       if #entries==1 or name then
-        found[#found+1]={key=s['.type']..':'..filename..':'..(name or 'single'),name=name or filename,url=url,headers=headers}
+        found[#found+1]={key=s['.type']..':'..filename..':'..(name or 'single'),name=name or filename,url=url,headers=headers,config_file=path:match('([^/]+)$')}
       else warning='discovery_requires_explicit_ids' end
     end
   end
@@ -92,7 +92,23 @@ function M.all(c)
     subscriptions[#subscriptions+1]=record; any=any or record.available
   end
   if migrated then p.atomic(p.root..'/quota.json',cache) end
-  return {available=any,subscriptions=subscriptions,discovery_error=cache.discovery_error or p.null}
+  local config_sources={}; local config_nodes={}; local config_error
+  local u=p.uci(); local path=u:get('openclash','config','config_path'); u:unload('openclash')
+  if type(path)=='string' and path:match('^/etc/openclash/config/[^/]+%.ya?ml$') then
+    local filename=path:match('([^/]+)$')
+    for _,record in ipairs(subscriptions) do
+      if record.config_file==filename then config_sources[#config_sources+1]=record.id end
+    end
+    if #config_sources==1 and p.fs and p.fs.access('/usr/bin/ruby') and p.fs.access(path) then
+      local raw=p.capture({'/usr/bin/ruby','/usr/lib/openclash-ha-bridge/discover.rb',path,'--nodes'},5)
+      local nodes=raw and p.decode(raw)
+      if type(nodes)=='table' then config_nodes=nodes else config_error='config_nodes_parse_failed' end
+    elseif #config_sources==1 then
+      config_error='config_nodes_parser_unavailable'
+    end
+  end
+  return {available=any,subscriptions=subscriptions,discovery_error=cache.discovery_error or p.null,
+    config_sources=config_sources,config_nodes=config_nodes,config_error=config_error or p.null}
 end
 function M.refresh(c,deadline)
   local sources,warning=M.sources(c); local old=M.all(c); local byid={}

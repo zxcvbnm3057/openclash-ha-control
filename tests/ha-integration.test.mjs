@@ -108,7 +108,7 @@ test('HA always consumes a collection and owns selection and quota policy', () =
   assert.match(coordinator, /await self\.client\.request\("\/quota\/all"\)/);
   assert.doesNotMatch(coordinator, /request\("\/quota"\)/);
   assert.match(coordinator, /self\.quota = select_quota\(/);
-  assert.match(coordinator, /active_plan\(/);
+  assert.match(coordinator, /attribution\(/);
   assert.match(coordinator, /except \(BridgeError, ValueError\)/);
   const helper = read('quota.py');
   assert.match(helper, /used = upload \+ download/);
@@ -125,15 +125,15 @@ test('quota attribution follows observed nodes and has no manual selection or so
   assert.doesNotMatch(read('coordinator.py'), /parse_mapping|plan_target|async_select_plan/);
   const provenance = read('plans.py');
   assert.match(provenance, /while current not in visited:/);
-  assert.match(provenance, /selected not in members/);
+  assert.match(provenance, /node\["now"\] not in node\["all"\]/);
   assert.match(provenance, /len\(owners\) != 1/);
-  assert.match(provenance, /record\.get\("name"\) == owners\[0\]/);
+  assert.match(provenance, /r\.get\("name"\) == owner/);
   assert.match(provenance, /len\(matches\) != 1/);
   assert.match(provenance, /collection\.get\("discovery_error"\)/);
   assert.match(read('quota.py'), /if subscription_id and item\.get\("id"\) == subscription_id/);
   for (const language of ['en', 'zh-Hans']) {
     const translated = JSON.parse(read(`translations/${language}.json`));
-    assert.deepEqual(Object.keys(translated.options.step.init.data).sort(), ['main_group', 'zero_total_unlimited']);
+    assert.deepEqual(Object.keys(translated.options.step.init.data).sort(), ['main_group', 'source_mapping', 'zero_total_unlimited']);
     assert.ok(!('subscription_id' in translated.config.step.user.data));
   }
 });

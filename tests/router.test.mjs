@@ -353,6 +353,7 @@ test('quota read is network-free, has explicit nulls, and marks12h cache stale',
 local core=require('core'); local null={}
 local calls=0
 package.loaded.platform={core=core,null=null,root='/runtime',readjson=function() return {subscriptions={{id='old',name='Old',available=true,stale=false,used=5,updated_at=os.time()-43200}}} end,atomic=function(_,cache) assert(cache.subscriptions[1].used==nil) end,fetch=function() calls=calls+1;error('must not fetch') end}
+package.loaded.platform.uci=function() return {get=function() return nil end,unload=function() end} end
 local subscriptions=require('subscriptions')
 local result=subscriptions.all({subscriptions={{id='new',name='New'}}})
 assert(result.available and #result.subscriptions==1 and calls==0)
@@ -364,11 +365,27 @@ local core=require('core');local null={};local captures={};local attempts=0
 local old={id='a',name='A',available=true,stale=false,upload=1,download=2,used=3,total=10,remaining=7,remaining_percent=70,updated_at=10}
 package.loaded.platform={core=core,null=null,root='/runtime',readjson=function() return {subscriptions={old}} end,
  atomic=function(path,value) for _,r in ipairs(value.subscriptions) do assert(r.used==nil and r.remaining==nil and r.remaining_percent==nil and r.quota_type==nil) end;if #value.subscriptions==2 then captures[#captures+1]=true end end,
- fetch=function() attempts=attempts+1;if attempts==1 then return nil,'fetch_failed' end;return {['subscription-userinfo']='upload=0;download=0;total=0'} end}
+ fetch=function() attempts=attempts+1;if attempts==1 then return nil,'fetch_failed' end;return {['subscription-userinfo']='upload=0;download=0;total=0'} end,
+ uci=function() return {get=function() return nil end,unload=function() end} end}
 local subscriptions=require('subscriptions')
 subscriptions.sources=function() return {{id='a',name='A',url='https://a.test'},{id='b',name='B',url='https://b.test'}} end
 local ok,e=subscriptions.refresh({},os.time()+100)
 assert(not ok and e=='refresh_failed' and attempts==2 and #captures==4)
+`,['core','subscriptions']));
+test('configuration provenance includes inline names only for the current unique source',()=>run(`
+local core=require('core');local path='/etc/openclash/config/Main.yaml';local count=0
+package.loaded.platform={core=core,null={},root='/runtime',
+ readjson=function() return {subscriptions={{id='a',name='Main',config_file='Main.yaml'}}} end,
+ uci=function() return {get=function() return path end,unload=function() end} end,
+ fs={access=function() return true end},
+ capture=function(args) count=count+1;assert(args[3]==path and args[4]=='--nodes');return 'names' end,
+ decode=function() return {'Node A'} end}
+local subscriptions=require('subscriptions')
+local result=subscriptions.all({})
+assert(result.config_sources[1]=='a' and result.config_nodes[1]=='Node A' and count==1)
+path='/etc/openclash/config/Other.yaml'
+result=subscriptions.all({})
+assert(#result.config_sources==0 and #result.config_nodes==0 and count==1)
 `,['core','subscriptions']));
 test('UCI discovery keeps stable private registry IDs across URL token changes',()=>run(`
 local core=require('core'); local registry;local saves=0;local url='https://example.test/sub?token=one';local sid='cfg123'
@@ -384,6 +401,7 @@ package.loaded.platform={core=core,id=function() return string.rep('f',32) end,
 local subscriptions=require('subscriptions')
 local a,e=subscriptions.sources(c);assert(not e and #a==1 and a[1].id=='auto_'..string.rep('f',32))
 assert(a[1].headers.Authorization=='Bearer token' and a[1].headers['User-Agent']=='SourceAgent')
+assert(a[1].config_file=='Main.yaml')
 url='https://example.test/sub?token=two';sid='cfg456'
 local b=subscriptions.sources(c);assert(b[1].id==a[1].id and b[1].url~=a[1].url and saves==1)
 for key in pairs(registry) do assert(not key:find('token',1,true)) end

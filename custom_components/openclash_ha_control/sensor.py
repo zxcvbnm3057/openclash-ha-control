@@ -110,7 +110,14 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.field == "service_state":
-            return super().extra_state_attributes
+            return {**super().extra_state_attributes,
+                    "main_group": self.coordinator.main_group,
+                    "attribution_error": self.coordinator.attribution_error,
+                    "providers": list(self.coordinator.providers),
+                    "subscription_sources": [
+                        {"id": record.get("id"), "name": record.get("name")}
+                        for record in self.coordinator.quota_result.get("subscriptions", [])
+                        if isinstance(record, dict)]}
         quota = self.coordinator.quota
         return {**{key: quota.get(key) for key in ("id", "name", "quota_type", "available", "stale", "updated_at", "last_attempt_at", "last_error")},
                 "active_subscription": self.coordinator.active_subscription,
