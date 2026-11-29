@@ -15,6 +15,9 @@ export function proxyConfig(config) {
   if (config.mode_entity !== undefined) entityId(config.mode_entity, 'select', 'mode_entity');
   if (config.remaining_percent_entity !== undefined) entityId(config.remaining_percent_entity, 'sensor', 'remaining_percent_entity');
   if (config.status_entity !== undefined) entityId(config.status_entity, 'sensor', 'status_entity');
+  for (const key of ['remaining_entity', 'total_entity']) {
+    if (config[key] !== undefined) entityId(config[key], 'sensor', key);
+  }
   if (config.expanded !== undefined && typeof config.expanded !== 'boolean') throw new Error('expanded must be a boolean.');
   const testUrl = config.test_url ?? 'https://www.gstatic.com/generate_204';
   let parsed;
@@ -22,7 +25,9 @@ export function proxyConfig(config) {
   if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('test_url must be an HTTP(S) URL without credentials.');
   const timeout = boundedNumber(config.timeout, 5000, 1, 5000, 'timeout');
   if (!Number.isInteger(timeout)) throw new Error('timeout must be an integer.');
-  return { ...config, status_entity: config.status_entity || 'sensor.openclash_ha_service_state', test_url: testUrl, timeout,
+  return { ...config, remaining_entity: config.remaining_entity || 'sensor.openclash_ha_quota_remaining',
+    total_entity: config.total_entity || 'sensor.openclash_ha_quota_total',
+    remaining_percent_entity: config.remaining_percent_entity || 'sensor.openclash_ha_quota_remaining_percent', status_entity: config.status_entity || 'sensor.openclash_ha_service_state', test_url: testUrl, timeout,
     request_timeout: boundedNumber(config.request_timeout, 12000, timeout + 1000, 120000, 'request_timeout') };
 }
 
@@ -39,6 +44,21 @@ export function latencyResult(response, name, now = Date.now()) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? { status: 'success', delay: value, measuredAt: now }
     : { status: 'error', measuredAt: now, error: 'Unavailable: missing or invalid latency.' };
+}
+
+export function latencyColor(status, delay) {
+  if (status === 'timeout' || status === 'error') return 'latency-error';
+  if (typeof delay === 'number' && Number.isFinite(delay) && delay > 0) return delay <= 300 ? 'latency-good' : 'latency-warning';
+  return '';
+}
+
+export function quotaGiB(state) {
+  const factors = { B: 1 / 1073741824, kB: 1000 / 1073741824, MB: 1000000 / 1073741824,
+    GB: 1000000000 / 1073741824, TB: 1000000000000 / 1073741824,
+    KiB: 1 / 1048576, MiB: 1 / 1024, GiB: 1, TiB: 1024 };
+  const value = available(state) && String(state.state).trim() !== '' ? Number(state.state) : NaN;
+  const factor = factors[state?.attributes?.unit_of_measurement];
+  return Number.isFinite(value) && value >= 0 && factor !== undefined ? `${(value * factor).toFixed(2)} GiB` : '不可用';
 }
 
 export function sortedMembers(members, current, results = new Map()) {
@@ -135,6 +155,18 @@ export class ProxyNodeCard extends HTMLElementBase {
   visibleMembers() {
     return this.views().find(view => view.key === this.view)?.members || this.detail?.members || [];
   }
+  selectionConfig() {
+    const states = this._hass?.states || {};
+    const matches = Object.values(states).filter(state => state.entity_id?.startsWith('select.')
+      && available(state)
+      && state.attributes?.group_name === this.config.group_name
+      && state.attributes?.type === 'Selector'
+      && (!this.config.entry_id || state.attributes.entry_id === this.config.entry_id));
+    const configured = states[this.config.entity];
+    if (available(configured) && configured.attributes?.group_name === this.config.group_name
+      && (!this.config.entry_id || configured.attributes.entry_id === this.config.entry_id)) return this.config;
+    return matches.length === 1 ? { ...this.config, entity: matches[0].entity_id } : null;
+  }
   getCardSize() { return this.expanded ? 6 : 2; }
   disconnectedCallback() { this.expanded = false; this.epoch++; this.batch.invalidate(); }
   async toggle() {
@@ -158,7 +190,9 @@ export class ProxyNodeCard extends HTMLElementBase {
   async choose(option, mode = false) {
     if (this.busy || !this.expanded || (!mode && (!this.detail?.writable || !this.detail.members.includes(option)))) return;
     if (mode && !this._hass.states[this.config.mode_entity]?.attributes?.options?.includes(option)) return;
-    const epoch = this.epoch, config = this.config, actionToken = ++this.actionToken;
+    const config = mode ? this.config : this.selectionConfig();
+    if (!config) { this.error = '找不到唯一的分组控制实体，请检查 group_name 和 entry_id。'; this.render(); return; }
+    const epoch = this.epoch, actionToken = ++this.actionToken;
     this.busy = true; this.error = ''; this.render();
     try {
       // Re-check group type immediately before writing, including after external config reloads.
@@ -176,24 +210,20 @@ export class ProxyNodeCard extends HTMLElementBase {
   }
   render() {
     if (!this.config || !this.shadowRoot) return;
-    const root = this.shadowRoot; root.replaceChildren(element('style', cardStyle));
+    const root = this.shadowRoot;
+    const scrollTop = root.querySelector?.('.nodes')?.scrollTop || 0;
+    root.replaceChildren(element('style', cardStyle));
     const card = element('ha-card'); root.append(card);
     const state = this._hass?.states?.[this.config.status_entity];
     const percent = this._hass?.states?.[this.config.remaining_percent_entity];
     const number = available(percent) && String(percent.state).trim() !== '' ? Number(percent.state) : NaN;
-    const header = element('div', undefined, { class: 'popup-header' }); card.append(header);
+    const header = element('div', undefined, { class: 'quota-grid' }); card.append(header);
     const quota = element('div'); header.append(quota);
-    quota.append(element('span', '剩余流量', { class: 'muted' }));
+    quota.append(element('span', 'Remaining percent', { class: 'muted' }));
     quota.append(element('h2', Number.isFinite(number) ? `${number.toFixed(2)}%` : '不可用'));
-    if (this.config.mode_entity) {
-      const mode = this._hass?.states?.[this.config.mode_entity];
-      const label = element('label', '代理模式');
-      const select = element('select', undefined, { 'aria-label': '代理模式' });
-      for (const name of mode?.attributes?.options || []) select.append(element('option', ({rule:'规则',global:'全局',direct:'直连'}[name] || name), {value:name}));
-      select.value = this.actualMode || ''; select.disabled = this.busy || !available(mode);
-      select.addEventListener('change', () => this.choose(select.value, true)); label.append(select); header.append(label);
-    }
-    card.append(element('p', `当前套餐：${percent?.attributes?.name || '尚未确定'}`, { class: 'muted' }));
+    const amounts = element('div'); header.append(amounts);
+    amounts.append(element('span', '剩余 / 总量', { class: 'muted' }));
+    amounts.append(element('h2', `${quotaGiB(this._hass?.states?.[this.config.remaining_entity])} / ${quotaGiB(this._hass?.states?.[this.config.total_entity])}`));
     const toolbar = element('div', undefined, { class: 'popup-header' }); card.append(toolbar);
     const filter = element('select', undefined, { 'aria-label': '节点视图' });
     filter.append(element('option', `全部节点 · ${this.config.group_name}`, {value:''}));
@@ -206,18 +236,20 @@ export class ProxyNodeCard extends HTMLElementBase {
     if (this.detail && !this.detail.writable) card.append(element('p', `${this.detail.type}: read-only. Individual member tests do not pin a node.`));
     if (this.busy) card.append(element('p', 'Applying selection and checking API…', { role: 'status' }));
     const nodes = element('div', undefined, { class: 'nodes node-grid' }); card.append(nodes);
-    for (const name of sortedMembers(this.visibleMembers(), this.detail?.current, this.batch.results)) {
+    for (const name of this.visibleMembers()) {
       const history = this.snapshot?.proxies?.[name]?.history;
       const cached = Array.isArray(history) ? history.at(-1)?.delay : null;
       const result = this.batch.results.get(name);
       const label = result?.status === 'success' ? `${result.delay} ms` : result ? ({ pending: '测速中…', timeout: '超时', error: '不可用' }[result.status]) : typeof cached === 'number' && Number.isFinite(cached) && cached > 0 ? `${cached} ms` : '未测速';
-      const row = button('', () => this.choose(name), this.busy || !this.detail.writable || !this.snapshot || !available(this._hass?.states?.[this.config.entity]));
-      row.append(element('span', name), element('small', label));
+      const row = button('', () => this.choose(name), this.busy || !this.detail.writable || !this.snapshot || !this.selectionConfig());
+      const delay = result?.status === 'success' ? result.delay : result ? null : cached;
+      row.append(element('span', name), element('small', label, { class: latencyColor(result?.status, delay) }));
       row.className = `row${name === this.detail.current ? ' selected' : ''}`;
       row.setAttribute('aria-pressed', String(name === this.detail.current));
       if (result?.measuredAt) row.title = `${new Date(result.measuredAt).toLocaleString()}${result.error ? `: ${result.error}` : ''}`;
       nodes.append(row);
     }
+    nodes.scrollTop = scrollTop;
   }
 }
 

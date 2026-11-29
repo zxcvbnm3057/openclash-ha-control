@@ -1,6 +1,6 @@
-# Home Assistant installation (0.4.2)
+# Home Assistant installation (0.4.3)
 
-Install router Bridge 0.3.0-2 using the [IPK guide](IPK.md). In HACS custom repositories, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**, download and restart HA. Alternatively, extract `dist/openclash-ha-control-ha-0.4.2.tar.gz` into HA's configuration directory and restart HA.
+Install router Bridge 0.3.0-2 using the [IPK guide](IPK.md). In HACS custom repositories, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**, download and restart HA. Alternatively, extract `dist/openclash-ha-control-ha-0.4.3.tar.gz` into HA's configuration directory and restart HA.
 
 Add **OpenClash HA Control** under Settings → Devices & services. Enter the Bridge URL (for example `http://192.168.137.1:8088/cgi-bin/api/api`) and select `none` or `jwt` to match the router. JWT setup displays the public PEM for pairing in LuCI; the private key stays in HA. Leave `main_group` empty for automatic detection. Configure it only when detection is ambiguous. Quota follows the observed node and its configuration/provider source; see [configuration](CONFIGURATION.md).
 
@@ -8,7 +8,7 @@ Add **OpenClash HA Control** under Settings → Devices & services. Enter the Br
 
 HACS includes the node card and shared JavaScript. Storage dashboards register the node module automatically. For YAML resources, add this module and reload the browser:
 
-`/openclash_ha_control/proxy-node-card.js?v=0.4.2`
+`/openclash_ha_control/proxy-node-card.js?v=0.4.3`
 
 Use actual entity IDs from HA. Group select IDs contain stable hashes; find the intended Selector entity on the integration device. For multiple routers, specify `entry_id` and the corresponding `status_entity`, mode and quota entities.
 
@@ -71,17 +71,16 @@ tap_action: &openclash_popup
         type: custom:proxy-node-card
         entity: select.replace_with_actual_group_entity
         group_name: AKY-JAPAN
-        mode_entity: select.openclash_ha_mode
         remaining_percent_entity: sensor.openclash_ha_quota_remaining_percent
         status_entity: sensor.openclash_ha_service_state
 icon_tap_action: *openclash_popup
 ```
 
-The popup keeps the node list expanded. Remaining percentage and proxy mode share the top row. The subscription label identifies the source of quota; providers are node collections, including Mihomo-generated collections such as `default`. The dropdown changes only the group/provider view, limited to members selectable in the configured main group. Selecting a node changes routing and confirms readback; quota then follows observed routing. No separate subscription selector or history graph is displayed.
+The popup keeps the node list expanded. The top row has two equal six-column sections: Remaining percent and remaining/total quota (GiB, two decimals). The amount entities default to `sensor.openclash_ha_quota_remaining` and `sensor.openclash_ha_quota_total`; override `remaining_entity` and `total_entity` for renamed entities. Providers are node collections, including Mihomo-generated collections such as `default`. The dropdown changes only the group/provider view, limited to members selectable in the configured main group. Selecting a node changes routing and confirms readback; quota then follows observed routing. No current-subscription row, mode dropdown, separate subscription selector or history graph is displayed.
 
 Node data and existing latency history are cached by HA's regular backend polling. Opening a popup makes no router request and starts no automatic tests. Click **测速** to test visible members with at most four concurrent requests. Missing measurements show 未测速; zero/failed latency is never displayed as a successful measurement. Cache unavailability disables node selection. The service-state sensor exposes `nodes_available`, `proxies`, `provider_nodes`, `attribution_error` and subscription source names/IDs; no controller credentials belong in dashboard YAML.
 
-The node card can also be used directly with the same configuration outside Browser Mod. Automatic groups are read-only. Configure `entry_id` when multiple integrations are loaded. Quota sensors default to GiB and two decimal places; existing HA display preferences take precedence. [Dashboard alert examples](../README.md#dashboard-alerts-mushroom) remain independently editable.
+The node card can also be used directly with the same configuration outside Browser Mod. If omitted, `remaining_percent_entity` defaults to `sensor.openclash_ha_quota_remaining_percent`; renamed entities must be specified. A stale group select ID is resolved only if exactly one available Selector has the requested group name and entry. Clicking nodes writes that entity and verifies actual selection. Automatic groups are read-only. Configure `entry_id` when multiple integrations are loaded. Measurement updates retain list order and scroll position. Latencies up to and including 300 ms are green, greater values yellow, and timeouts/errors red. Quota sensors default to GiB and two decimal places; existing HA display preferences take precedence. [Dashboard alert examples](../README.md#dashboard-alerts-mushroom) remain independently editable.
 
 ## Verification
 

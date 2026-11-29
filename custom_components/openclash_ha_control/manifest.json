@@ -1,7 +1,7 @@
 {
   "domain": "openclash_ha_control",
   "name": "OpenClash HA Control",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "after_dependencies": ["http", "lovelace"],
   "config_flow": true,
   "documentation": "https://github.com/zxcvbnm3057/openclash-ha-control",

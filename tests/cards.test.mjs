@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TimeoutError, apiGet, responseService, withTimeout } from '../custom_components/openclash_ha_control/frontend/card-common.js';
-import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, nodeDetail, proxyConfig, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
+import { LatencyBatch, ProxyNodeCard, groupDetail, latencyColor, latencyResult, nodeDetail, proxyConfig, quotaGiB, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
 
 const proxy = { entity: 'select.proxy', group_name: 'HK / 节点?#', entry_id: 'entry', mode_entity: 'select.mode', request_timeout: 1000 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -143,12 +143,83 @@ test('node and mode switching read actual API state after select service, reject
 
 
 function proxyHarness(hass) {
+  hass.states ||= {};
+  hass.states[proxy.entity] ||= { entity_id: proxy.entity, state: 'A', attributes: { group_name: proxy.group_name, type: 'Selector', entry_id: 'entry' } };
   return Object.assign(Object.create(ProxyNodeCard.prototype), {
     config: proxy, expanded: true, epoch: 0, actionToken: 0, busy: false, loading: false,
     detail: groupDetail({ type: 'Selector', all: ['A', 'B'], now: 'A' }),
     _hass: hass, batch: new LatencyBatch(), render() {},
   });
 }
+
+test('latency colors cover the exact 300 ms boundary and failures', () => {
+  assert.equal(latencyColor('success', 299), 'latency-good');
+  assert.equal(latencyColor('success', 300), 'latency-good');
+  assert.equal(latencyColor('success', 301), 'latency-warning');
+  assert.equal(latencyColor('timeout'), 'latency-error');
+  assert.equal(latencyColor('error'), 'latency-error');
+  assert.equal(latencyColor(undefined, 0), '');
+});
+
+test('quota amount display handles native bytes and HA-converted units without double conversion', () => {
+  for (const [value, unit] of [['1610612736', 'B'], ['1536', 'MiB'], ['1.5', 'GiB'], ['1.610612736', 'GB']]) {
+    assert.equal(quotaGiB({ state: value, attributes: { unit_of_measurement: unit } }), '1.50 GiB');
+  }
+  assert.equal(quotaGiB({ state: '0', attributes: { unit_of_measurement: 'B' } }), '0.00 GiB');
+  assert.equal(quotaGiB({ state: 'unavailable' }), '不可用');
+});
+
+test('measurement renders preserve node order and list scroll position', () => {
+  const previous = globalThis.document;
+  const make = tag => ({ tag, children: [], attributes: {}, scrollTop: 0,
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    setAttribute(key, value) { this.attributes[key] = value; },
+    addEventListener() {},
+    querySelector(selector) {
+      for (const child of this.children) {
+        if (selector === '.nodes' && child.attributes.class === 'nodes node-grid') return child;
+        const found = child.querySelector?.(selector);
+        if (found) return found;
+      }
+      return null;
+    },
+  });
+  globalThis.document = { createElement: make };
+  try {
+    const card = proxyHarness({ states: {} });
+    card.shadowRoot = make('root');
+    card.snapshot = { proxies: {}, provider_nodes: {} };
+    card.render = ProxyNodeCard.prototype.render;
+    card.render();
+    card.shadowRoot.querySelector('.nodes').scrollTop = 240;
+    card.batch.results.set('B', { status: 'success', delay: 20 });
+    card.render();
+    const grid = card.shadowRoot.querySelector('.nodes');
+    assert.equal(grid.scrollTop, 240);
+    assert.deepEqual(grid.children.map(row => row.children[0].textContent), ['A', 'B']);
+    assert.equal(grid.children[1].children[1].attributes.class, 'latency-good');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
+test('popup defaults quota entity and resolves actual Selector instead of stale placeholder', async () => {
+  assert.equal(proxyConfig({ ...proxy, request_timeout: undefined }).remaining_percent_entity, 'sensor.openclash_ha_quota_remaining_percent');
+  const calls = [];
+  const card = proxyHarness({ callService: async (...args) => calls.push(args),
+    callWS: async () => ({ response: { response: { type: 'Selector', all: ['A', 'B'], now: calls.length ? 'B' : 'A' } } }),
+  });
+  const actual = card._hass.states[proxy.entity];
+  delete card._hass.states[proxy.entity];
+  actual.entity_id = 'select.actual';
+  card._hass.states['select.actual'] = actual;
+  await card.choose('B');
+  assert.equal(calls[0][2].entity_id, 'select.actual');
+  assert.equal(card.detail.current, 'B');
+  assert.equal(card.busy, false);
+});
 
 test('card refuses writes when API preflight discovers an automatic group', async () => {
   let writes = 0;
