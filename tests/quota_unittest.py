@@ -8,9 +8,28 @@ spec = importlib.util.spec_from_file_location(
     "quota", Path(__file__).parents[1] / "custom_components" / "openclash_ha_control" / "quota.py")
 quota = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(quota)
+plans_spec = importlib.util.spec_from_file_location(
+    "plans", Path(__file__).parents[1] / "custom_components" / "openclash_ha_control" / "plans.py")
+plans = importlib.util.module_from_spec(plans_spec)
+plans_spec.loader.exec_module(plans)
 
 
 class QuotaTest(unittest.TestCase):
+    def test_main_group_inference_uses_mode_and_unique_root(self):
+        proxies = {
+            "GLOBAL": {"type": "Selector", "all": ["Main", "DIRECT"]},
+            "Main": {"type": "Selector", "all": ["Region"]},
+            "Region": {"type": "Selector", "all": ["Node"]},
+        }
+        self.assertEqual(plans.infer_main_group(proxies, "rule"), "Main")
+        self.assertEqual(plans.infer_main_group(proxies, "global"), "GLOBAL")
+        self.assertIsNone(plans.infer_main_group(proxies, "direct"))
+        proxies["Other"] = {"type": "Selector", "all": ["Node"]}
+        self.assertIsNone(plans.infer_main_group(proxies, "rule"))
+        proxies.pop("Other")
+        proxies["Region"]["all"] = ["Main"]
+        self.assertIsNone(plans.infer_main_group(proxies, "rule"))
+
     def record(self, **values):
         return dict(id="stable", available=True, upload=5368709120,
                     download=10737418240, total=536870912000, **values)

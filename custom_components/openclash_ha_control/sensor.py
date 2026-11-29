@@ -114,4 +114,5 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
         quota = self.coordinator.quota
         return {**{key: quota.get(key) for key in ("id", "name", "quota_type", "available", "stale", "updated_at", "last_attempt_at", "last_error")},
                 "active_subscription": self.coordinator.active_subscription,
-                "main_group": self.coordinator.entry.options.get("main_group", "")}
+                "main_group": self.coordinator.main_group,
+                "attribution_error": self.coordinator.attribution_error}

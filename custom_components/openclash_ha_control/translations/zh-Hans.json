@@ -32,7 +32,7 @@
         "description": "配置主 Selector 名称。配额根据当前节点的唯一 provider 归属和精确匹配的 OpenClash 来源名称自动确定。归属未知或冲突时显示不可用；零总量默认未知。",
         "data": {
           "zero_total_unlimited": "将零总量视为不限量",
-          "main_group": "主 Selector 分组名称"
+          "main_group": "手动指定主 Selector（留空自动推断）"
         }
       }
     }

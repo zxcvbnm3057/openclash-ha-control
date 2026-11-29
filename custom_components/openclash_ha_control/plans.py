@@ -1,6 +1,23 @@
 """Resolve observed node provenance without choosing a subscription."""
 
 
+def infer_main_group(proxies, mode):
+    if mode == "direct":
+        return None
+    if mode == "global":
+        node = proxies.get("GLOBAL", {})
+        return "GLOBAL" if node.get("type") == "Selector" else None
+    selectors = {name for name, node in proxies.items()
+                 if name != "GLOBAL" and isinstance(node, dict)
+                 and node.get("type") == "Selector"}
+    referenced = {member for name, node in proxies.items()
+                  if name != "GLOBAL" and isinstance(node, dict)
+                  and isinstance(node.get("all"), list)
+                  for member in node["all"] if isinstance(member, str)}
+    roots = selectors - referenced
+    return next(iter(roots)) if len(roots) == 1 else None
+
+
 def active_plan(main_group, collection, proxies, providers):
     main = proxies.get(main_group, {})
     if not isinstance(main, dict) or main.get("type") != "Selector":

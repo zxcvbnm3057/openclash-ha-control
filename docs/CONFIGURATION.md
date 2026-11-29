@@ -24,7 +24,7 @@ Subscription discovery follows current OpenClash UCI metadata, proxy-provider YA
 
 Follow [HA installation](HA_INSTALLATION.md) for HACS, integration setup and dashboard examples. Authentication must match the router; changing HA authentication mode requires removing/re-adding the entry. Main Selector and zero-total policy can be changed in integration options:
 
-- Configure only `main_group` as the main Mihomo Selector. No subscription ID or plan mapping is required.
+- Leave `main_group` empty for automatic detection: global mode uses GLOBAL; rule mode uses the unique root Selector excluding GLOBAL. If multiple roots exist, specify the main Selector in options. No subscription ID or plan mapping is required.
 - HA follows observed Selector/URLTest/Fallback members to a node, requires exactly one Mihomo provider containing it, and exactly one OpenClash quota source with that provider's exact name. Missing/ambiguous provenance, cycles, LoadBalance groups and discovery failures make quota unavailable, even with a sole quota record. There is no fallback.
 - Null values remain unknown. Zero total is unknown unless the provider explicitly defines unlimited service and the option is enabled.
 - Failed refreshes retain cached last-success values with stale metadata; stale data must not drive fresh-data alerts.

@@ -32,7 +32,7 @@
         "description": "Set the main Selector. Quota follows its current node through unique provider membership and an exact OpenClash source name. Missing or ambiguous provenance makes quota unavailable. Zero total is unknown unless explicitly defined as unlimited.",
         "data": {
           "zero_total_unlimited": "Treat zero total as unlimited",
-          "main_group": "Main Selector group name"
+          "main_group": "Main Selector override (leave empty for automatic detection)"
         }
       }
     }

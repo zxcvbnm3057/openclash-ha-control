@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import BridgeError
 from .const import DOMAIN, OPERATION_TIMEOUT, POLL_SECONDS, QUOTA_SECONDS
 from .quota import select_quota
-from .plans import active_plan
+from .plans import active_plan, infer_main_group
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ class OpenClashCoordinator(DataUpdateCoordinator):
         self.quota_fetch_ok = False
         self.providers = {}
         self.active_subscription = None
+        self.main_group = None
+        self.attribution_error = None
         self.proxies = {}
         self.mode = None
         self.nodes_ok = False
@@ -74,7 +76,9 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                                 if isinstance(name, str) and isinstance(node, dict)}
                 self.mode = configs["mode"]
                 self.nodes_ok = True
-                if self.entry.options.get("main_group"):
+                self.main_group = (self.entry.options.get("main_group", "").strip()
+                                   or infer_main_group(self.proxies, self.mode))
+                if self.main_group:
                     try:
                         provider_data = await self.client.request("/providers/proxies")
                         self.providers = provider_data.get("providers", {})
@@ -82,18 +86,25 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                             self.providers = {}
                     except BridgeError:
                         self.providers = {}
-            except BridgeError:
+            except BridgeError as err:
                 self.nodes_ok = False
+                _LOGGER.warning("OpenClash node update failed: %s", err)
             self.active_subscription = None
             try:
                 if self.nodes_ok and self.quota_fetch_ok:
-                    self.active_subscription = active_plan(self.entry.options.get("main_group", ""), self.quota_result, self.proxies, self.providers)
+                    self.active_subscription = active_plan(self.main_group, self.quota_result, self.proxies, self.providers)
                 if not self.active_subscription:
-                    raise ValueError("Current node has no unambiguous subscription source")
+                    raise ValueError("Cannot infer main Selector; specify main_group in integration options"
+                                     if not self.main_group else
+                                     "Current node has no unambiguous subscription source")
                 self.quota = select_quota(self.quota_result, self.active_subscription,
                                           self.entry.options.get("zero_total_unlimited", False))
                 self.quota_ok = self.quota_fetch_ok
-            except (ValueError, TypeError):
+                self.attribution_error = None
+            except (ValueError, TypeError) as err:
+                if self.attribution_error != str(err):
+                    _LOGGER.warning("OpenClash quota attribution failed: %s", err)
+                self.attribution_error = str(err)
                 self.quota = {}
                 self.quota_ok = False
             return {"status": status, "quota": self.quota}
