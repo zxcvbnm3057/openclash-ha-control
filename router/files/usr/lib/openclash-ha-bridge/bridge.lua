@@ -16,7 +16,8 @@ local function main()
   end
   if mode=='cgi' then
     local env={}
-    for _,k in ipairs({'REQUEST_METHOD','HTTP_AUTHORIZATION','PATH_INFO','CONTENT_LENGTH','HTTP_TRANSFER_ENCODING'}) do env[k]=os.getenv(k) end
+    for _,k in ipairs({'REQUEST_METHOD','HTTP_AUTHORIZATION','PATH_INFO','CONTENT_LENGTH','CONTENT_TYPE','HTTP_TRANSFER_ENCODING'}) do env[k]=os.getenv(k) end
+    env.read_body=function(length) return io.read(length) end
     local status,data=require('api').handle(c,env)
     local labels={[200]='OK',[202]='Accepted',[400]='Bad Request',[401]='Unauthorized',[403]='Forbidden',[404]='Not Found',[405]='Method Not Allowed',[409]='Conflict',[500]='Internal Server Error',[503]='Service Unavailable'}
     io.write('Status: '..status..' '..labels[status]..'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n')

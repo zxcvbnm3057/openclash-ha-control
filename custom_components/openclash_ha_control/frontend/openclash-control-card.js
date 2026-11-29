@@ -3,22 +3,39 @@ import {
   element, entityId, errorText, registerCard, withTimeout,
 } from './card-common.js';
 
-// Required YAML keys: running_entity, api_entity, start_script, stop_script.
-// Optional: connections_entity, title, history_hours (default 24), operation_timeout (ms).
+// Required YAML keys: running_entity, api_entity.
+// Optional: entry_id, connections_entity, title, history_hours (default 24), operation_timeout (ms).
 // Optional service_state_entity: sensor with running/stopped/starting/stopping/error/unknown
 // states and optional operation_id attribute. Backend transitions disable both controls.
-// Optional quota_entities maps display labels to sensor entity IDs, using their native units.
+// Optional quota_entities maps labels to sensor IDs; quota_precision defaults to 2.
 export function controlConfig(config) {
   if (!config || typeof config !== 'object') throw new Error('Control card configuration is required.');
   for (const key of ['running_entity', 'api_entity']) entityId(config[key], 'binary_sensor', key);
-  for (const key of ['start_script', 'stop_script']) entityId(config[key], 'script', key);
+  if (config.entry_id !== undefined && (typeof config.entry_id !== 'string' || !config.entry_id.trim())) throw new Error('entry_id must be a nonempty string.');
   if (config.connections_entity !== undefined) entityId(config.connections_entity, 'sensor', 'connections_entity');
   if (config.service_state_entity !== undefined) entityId(config.service_state_entity, 'sensor', 'service_state_entity');
   if (config.quota_entities !== undefined && (!config.quota_entities || typeof config.quota_entities !== 'object' || Array.isArray(config.quota_entities))) throw new Error('quota_entities must map labels to sensor IDs.');
   for (const [label, id] of Object.entries(config.quota_entities || {})) entityId(id, 'sensor', `quota_entities.${label}`);
+  const quotaPrecision = boundedNumber(config.quota_precision, 2, 0, 6, 'quota_precision');
+  if (!Number.isInteger(quotaPrecision)) throw new Error('quota_precision must be an integer.');
   return { ...config,
+    quota_precision: quotaPrecision,
     history_hours: boundedNumber(config.history_hours, 24, 1, 744, 'history_hours'),
     operation_timeout: boundedNumber(config.operation_timeout, 210000, 1000, 600000, 'operation_timeout') };
+}
+
+export function formatQuota(state, precision = 2) {
+  if (!available(state)) return 'Unavailable';
+  const unit = state.attributes?.unit_of_measurement || '';
+  const sizes = { B: 1, kB: 1000, KB: 1000, MB: 1000 ** 2, GB: 1000 ** 3, TB: 1000 ** 4,
+    KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
+  if (unit === '%' || Object.hasOwn(sizes, unit)) {
+    const value = String(state.state).trim() === '' ? NaN : Number(state.state);
+    if (!Number.isFinite(value) || value < 0) return 'Unavailable';
+    return unit === '%' ? `${value.toFixed(precision)} %`
+      : `${(value * sizes[unit] / 1024 ** 3).toFixed(precision)} GiB`;
+  }
+  return `${state.state}${unit ? ` ${unit}` : ''}`;
 }
 
 export function controlStatus(hass, config) {
@@ -62,17 +79,16 @@ export async function confirmRunning(hass, entity, start, timeout = 15000, inter
     if (Date.now() >= deadline) break;
     await new Promise(resolve => setTimeout(resolve, Math.min(interval, deadline - Date.now())));
   } while (Date.now() < deadline);
-  throw new Error(`Script finished; ${lastError}`);
+  throw new Error(`Service finished; ${lastError}`);
 }
 
 export async function runControl(hass, config, start) {
-  const id = start ? config.start_script : config.stop_script;
-  // Direct script service waits for the configured script, unlike script.turn_on.
-  await withTimeout(hass.callService('script', id.slice('script.'.length), {}), config.operation_timeout);
+  await withTimeout(hass.callService('openclash_ha_control', start ? 'start' : 'stop',
+    config.entry_id === undefined ? {} : { entry_id: config.entry_id }), config.operation_timeout);
   await withTimeout(hass.callService('homeassistant', 'update_entity', {
     entity_id: [config.running_entity, config.api_entity],
   }), 15000);
-  if (typeof hass.callApi !== 'function') throw new Error('Script finished; fresh state cannot be confirmed without the HA API.');
+  if (typeof hass.callApi !== 'function') throw new Error('Service finished; fresh state cannot be confirmed without the HA API.');
   return confirmRunning(hass, config.running_entity, start);
 }
 
@@ -104,10 +120,9 @@ export class OpenClashControlCard extends HTMLElementBase {
     finally { if (epoch === this.epoch) { this.historyLoading = false; this.render(); } }
   }
   async operate(start) {
-    if (this.busy || this.scriptsBusy() || controlStatus(this._hass, this.config).transitioning) return;
+    if (this.busy || controlStatus(this._hass, this.config).transitioning) return;
     const config = this.config;
-    if (!available(this._hass?.states?.[start ? config.start_script : config.stop_script])) return;
-    this.busy = true; this.error = ''; this.message = 'Executing script; waiting for refreshed state…'; this.render();
+    this.busy = true; this.error = ''; this.message = 'Executing service; waiting for refreshed state…'; this.render();
     try {
       await runControl(this._hass, config, start);
       if (config !== this.config) return;
@@ -116,7 +131,6 @@ export class OpenClashControlCard extends HTMLElementBase {
     } catch (error) { if (config === this.config) { this.error = errorText(error); this.message = ''; } }
     finally { if (config === this.config) { this.busy = false; this.render(); } }
   }
-  scriptsBusy() { return [this.config.start_script, this.config.stop_script].some(id => this._hass?.states?.[id]?.state === 'on'); }
   renderHistory(card) {
     card.append(element('h3', 'Service running history'));
     const range = element('select', undefined, { 'aria-label': 'History hours' });
@@ -161,15 +175,13 @@ export class OpenClashControlCard extends HTMLElementBase {
     if (this.message) card.append(element('p', this.message, { role: 'status' }));
     for (const [label, id] of Object.entries(this.config.quota_entities || {})) {
       const state = this._hass?.states?.[id];
-      card.append(element('p', `${label}: ${available(state) ? `${state.state} ${state.attributes?.unit_of_measurement || ''}` : 'Unavailable'}`));
+      card.append(element('p', `${label}: ${formatQuota(state, this.config.quota_precision)}`));
     }
-    for (const [start, label, id] of [[true, 'Start OpenClash', this.config.start_script], [false, 'Stop OpenClash', this.config.stop_script]]) {
-      const script = this._hass?.states?.[id];
-      card.append(element('p', `${id}: ${script?.state || 'Missing'}`));
-      card.append(button(label, () => this.operate(start), this.busy || this.scriptsBusy() || status.transitioning || !available(script) || status.running === Number(start)));
+    for (const [start, label] of [[true, 'Start OpenClash'], [false, 'Stop OpenClash']]) {
+      card.append(button(label, () => this.operate(start), this.busy || status.transitioning || status.running === Number(start)));
     }
     this.renderHistory(card);
   }
 }
 
-registerCard('openclash-control-card', OpenClashControlCard, 'OpenClash service scripts, independent HA status and Recorder history.');
+registerCard('openclash-control-card', OpenClashControlCard, 'OpenClash service control, independent HA status and Recorder history.');

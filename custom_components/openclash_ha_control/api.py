@@ -36,7 +36,7 @@ class BridgeClient:
     def __init__(self, hass, session, url, key=None):
         self.hass, self.session, self.url, self.key = hass, session, normalize_url(url), key
 
-    async def request(self, path, *, control=False):
+    async def request(self, path, *, control=False, data=None):
         headers = {}
         if self.key is not None:
             token = await self.hass.async_add_executor_job(sign_token, self.key, "control" if control else "read")
@@ -44,7 +44,7 @@ class BridgeClient:
         try:
             async with self.session.request(
                 "POST" if control else "GET", self.url + path,
-                headers=headers,
+                headers=headers, **({"json": data} if data is not None else {}),
                 timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False,
             ) as response:
                 if response.status in (401, 403):

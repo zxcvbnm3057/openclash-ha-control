@@ -9,6 +9,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import BridgeAuthError, BridgeClient, BridgeError, normalize_url
 from .auth import generate_key_pair, key_store, load_private_key
 from .const import AUTH_JWT, AUTH_NONE, CONF_AUTH_MODE, CONF_KEY_REF, CONF_URL, DOMAIN
+from .plans import parse_mapping
 
 
 class OpenClashConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -92,12 +93,20 @@ class OpenClashConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class OpenClashOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        errors = {}
         if user_input is not None:
             user_input["subscription_id"] = user_input.get("subscription_id", "").strip()
-            return self.async_create_entry(title="", data=user_input)
+            try:
+                parse_mapping(user_input.get("plan_mapping", "{}"))
+            except (ValueError, TypeError):
+                errors["base"] = "invalid_plan_mapping"
+            else:
+                return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Optional("subscription_id", default=self.config_entry.options.get(
                 "subscription_id", self.config_entry.data.get("subscription_id", ""))): str,
             vol.Optional("zero_total_unlimited", default=self.config_entry.options.get(
                 "zero_total_unlimited", False)): bool,
-        }))
+            vol.Optional("main_group", default=self.config_entry.options.get("main_group", "")): str,
+            vol.Optional("plan_mapping", default=self.config_entry.options.get("plan_mapping", "{}")): str,
+        }), errors=errors)

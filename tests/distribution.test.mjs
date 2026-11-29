@@ -20,16 +20,15 @@ test('router executable text uses Unix line endings and valid interpreter declar
     }
   }
   await visit(path.join(root, 'router'));
-  assert.ok(count >= 3, 'installer, uninstaller and service executables must be present');
+  assert.equal(count, 2, 'packaged service and CGI entrypoint must be executable text');
 });
 
-test('documented card resources and HA package exist in the distribution', async () => {
+test('documented card resources and acceptance tools exist in the distribution', async () => {
   for (const relative of [
-    'homeassistant/lovelace/proxy-node-card.js',
-    'homeassistant/lovelace/openclash-control-card.js',
-    'homeassistant/packages/openclash.yaml',
-    'router/install.sh',
-    'router/enable-jwt.sh',
+    'custom_components/openclash_ha_control/frontend/proxy-node-card.js',
+    'custom_components/openclash_ha_control/frontend/openclash-control-card.js',
+    'custom_components/openclash_ha_control/frontend/card-common.js',
+    'scripts/test-bridge-api.mjs',
     'scripts/test-router-control.mjs',
     'router/files/etc/init.d/openclash-ha-bridge'
   ]) assert.ok((await readFile(path.join(root, relative))).length > 0, relative);

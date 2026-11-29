@@ -33,12 +33,15 @@
     "step": {
       "init": {
         "title": "Subscription selection",
-        "description": "Choose a stable ID from /quota/all. Blank selects only a sole record. Zero total is unknown unless the provider explicitly defines unlimited.",
+        "description": "Set the main Selector and JSON mapping from quota subscription IDs to group/provider names; see the installation guide for examples. Usage follows the observed active plan. Unmapped or ambiguous current nodes have unavailable quota. Zero total is unknown unless the provider explicitly defines unlimited.",
         "data": {
           "subscription_id": "Subscription ID (optional)",
-          "zero_total_unlimited": "Treat zero total as unlimited"
+          "zero_total_unlimited": "Treat zero total as unlimited",
+          "main_group": "Main Selector group name",
+          "plan_mapping": "Subscription to group/provider mapping (JSON)"
         }
       }
-    }
+    },
+    "error": {"invalid_plan_mapping": "Enter a JSON object mapping subscription IDs to group and/or provider names."}
   }
 }

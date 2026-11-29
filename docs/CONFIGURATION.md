@@ -1,14 +1,8 @@
 # Configuration
 
-## Router private configuration
+## Router
 
-The installed JSON configuration is `/etc/openclash-ha-bridge/config.json`, owned by root with mode 600. Use the supplied template's exact field names. Do not put this file in Git, the uhttpd document root or HA dashboard YAML. Configure the LAN bind address and choose `auth.mode: none` (default, unauthenticated queries and control) or `jwt` ([pairing](JWT.md)). Restart the Bridge after changes.
-
-Release 0.2.0-8 removes fixed credentials. Missing auth or the old `legacy` mode migrates explicitly to `{"mode":"none"}` on configuration load; `read_token` and `write_token` are removed. Package post-install, the source installer and LuCI save persist the migration. Existing JWT settings are retained and never downgraded automatically. LuCI prevents disabling an existing JWT configuration; a deliberate local edit to `none` permits unauthenticated control.
-
-Bridge reads `openclash.config.cn_port` and `openclash.config.dashboard_password` from UCI on every controller probe and requests the loopback `/version` endpoint. Changes apply on the next probe automatically; no controller settings or duplicate secrets are stored in Bridge configuration. The port must be decimal 1–65535; the secret must be a string without control characters (empty is allowed). Missing values report `controller_config_missing`; invalid values report `controller_config_invalid`. Release 0.2.0-10 removes old `mihomo` snapshots during configuration normalization; package upgrade and LuCI save persist the cleanup. A controller being reachable is not proof that a proxy path is healthy.
-
-Example shape (replace every placeholder before starting):
+Use **Services > OpenClash HA Bridge** in LuCI. The private configuration is `/etc/openclash-ha-bridge/config.json` (root, mode 600):
 
 ```json
 {
@@ -18,64 +12,23 @@ Example shape (replace every placeholder before starting):
 }
 ```
 
-The listener accepts an explicit IPv4 LAN address. LuCI suggests the detected LAN address for the default placeholder. Sources always follow OpenClash UCI metadata, current proxy-providers YAML (requires Ruby YAML support), then OpenClash config_subscribe metadata. Request headers follow those sources. Generated stable IDs persist in a private registry; fix ambiguous source names in OpenClash.
+Choose an explicit reachable LAN IPv4 address. `none` permits unauthenticated queries and control. To use JWT, paste HA's public RSA PEM and enable JWT; never copy its private key. Unchecking JWT preserves the public key; re-enabling reuses it. Save and restart only Bridge. See [pairing](JWT.md).
 
-The router is an OpenClash adapter: subscriptions come exclusively from current OpenClash UCI/YAML discovery. It retains bounded fetching, raw header parsing, stable private source IDs, caching, stale state and sanitized errors. Home Assistant owns subscription selection, quota calculations, zero/unlimited policy and display. Both `/quota` and `/quota/all` return HTTP 200 with the same full collection envelope, including an empty collection. No router subscription selection or manual subscription configuration exists. Legacy subscriptions, auto_discover and primary_subscription_id fields are stripped during migration; they are no longer settings. Upgrade/install and LuCI save persist normalization. Old quota caches lose all derived fields on read and refresh.
+Old fixed credentials normalize to `none` and are removed. Existing JWT configuration remains JWT unless explicitly changed. Upgrade and LuCI save persist normalization, including removal of obsolete controller snapshots and manual subscription fields.
 
-Zero/missing totals remain unknown unless the source explicitly defines unlimited service. Missing expiration is unknown. Cached records retain last success time after failed refresh, and stale data must not trigger quota warnings.
+Bridge reads `openclash.config.cn_port` and `openclash.config.dashboard_password` on every controller probe. The port must be decimal 1–65535; the password must be a string without control characters (empty is allowed). No duplicate controller credentials are configured in Bridge. Missing/invalid settings and controller authentication failures are separate errors; see [API](API.md).
 
-The pure HA helper has focused unittest source in `tests/quota_unittest.py` for exact bytes, zero/null, overflow, overdraw and selection. Repository Node checks parse Python with Lezer and check integration wiring; they do not execute Python or Home Assistant. Native HA and router acceptance remain deployment checks.
+Subscription discovery follows current OpenClash UCI metadata, proxy-provider YAML (optional Ruby YAML support), then config_subscribe metadata. Configure sources in OpenClash, not Bridge. Stable IDs persist privately; resolve ambiguous source names in OpenClash. Router collection retains raw byte/expiry values and freshness/error metadata, never selection or quota calculations.
 
-## HA secrets and package
+## Home Assistant and cards
 
-Merge [the example secrets](../homeassistant/secrets.example.yaml) into your own private `secrets.yaml`; keep the literal `{{ endpoint }}` placeholder in the command URL. This REST package is for `auth.mode: none` only and sends no authentication headers. For JWT use the custom integration and `openclash-jwt.yaml` wrappers instead.
+Follow [HA installation](HA_INSTALLATION.md) for HACS, integration setup and dashboard examples. Authentication must match the router; changing HA authentication mode requires removing/re-adding the entry. Subscription selection and zero-total policy can be changed in integration options:
 
-Enable packages in your existing configuration:
+- Configure `main_group` and JSON `plan_mapping` in HA integration options. Each quota ID maps to a Mihomo group and/or provider.
+- Usage follows the main Selector's observed current group, or a direct node with explicit provider membership. Unknown/ambiguous mappings are unavailable; the legacy subscription ID never overrides actual routing.
+- Null values remain unknown. Zero total is unknown unless the provider explicitly defines unlimited service and the option is enabled.
+- Failed refreshes retain cached last-success values with stale metadata; stale data must not drive fresh-data alerts.
 
-```yaml
-homeassistant:
-  packages: !include_dir_named packages
-```
+The control card calls `openclash_ha_control.start` and `openclash_ha_control.stop` directly in both auth modes. A sole loaded integration entry is selected automatically; with multiple entries set `entry_id` in the card configuration or service data. Remove old REST entities/scripts to avoid registry collisions; preserve any locally referenced alert helpers until deliberately migrating them. Built-in integration entities work without custom cards.
 
-Copy [the package](../homeassistant/packages/openclash.yaml) into the packages directory. It includes REST sensors, template entities, persistent notification helpers, control scripts and automations. Validate the full HA configuration before restarting. Entity IDs may differ if the entity registry already contains conflicting names: check actual IDs and update references consistently.
-
-The no-auth YAML package consumes the collection and selects only when exactly one record exists; otherwise quota stays unknown. For multiple sources, use the custom integration subscription ID field at setup or its options after setup. An explicit ID must match exactly; no fallback occurs for a missing ID. Blank selects only a sole record in HA. Options also offer zero-total-as-unlimited, to be enabled only when the provider explicitly defines that policy. Changing options refreshes quota without changing entity IDs. Keep per-subscription entities and notification markers separate.
-
-## Dashboard
-
-Copy the entire `homeassistant/lovelace` directory, including helper modules, to `/config/www/openclash-ha-control`. Register the two card entry modules as resources, then use actual IDs from Clash Controller and the package:
-
-```yaml
-type: custom:proxy-node-card
-entity: select.REPLACE_WITH_GROUP_ENTITY
-group_name: REPLACE_WITH_EXACT_MIHOMO_GROUP_NAME
-device_id: REPLACE_WITH_CLASH_CONTROLLER_DEVICE_ID
-```
-
-```yaml
-type: custom:openclash-control-card
-running_entity: binary_sensor.openclash_running
-api_entity: binary_sensor.mihomo_available
-start_script: script.openclash_start
-stop_script: script.openclash_stop
-history_hours: 24
-service_state_entity: sensor.REPLACE_WITH_SERVICE_STATE_ENTITY
-quota_entities:
-  Used: sensor.openclash_quota_used
-  Remaining: sensor.openclash_quota_remaining
-  Remaining percent: sensor.openclash_quota_remaining_percent
-```
-
-Check the card modules' configuration validation for the final required keys. A nested selected group is displayed as a group, not labeled as the final egress node. Automatic groups are read-only. Node tests are bounded, independently associated with node names, and do not use whole-group tests that may clear fixed choices.
-
-Use Clash Controller's mode select in a standard tile or entities card. Its actual options determine supported spelling; do not assume `Rule` versus `rule`:
-
-```yaml
-type: entities
-entities:
-  - entity: select.REPLACE_WITH_MODE_ENTITY
-```
-
-The control card reports running/API state separately and does not infer proxy health from connection counts. History gaps represent unavailable observations. If Recorder data is absent, the card shows an explicit history error instead of inventing uptime.
-
-`service_state_entity` is optional for the no-auth REST package; when using the JWT integration configure its service-state sensor so backend `starting`/`stopping` is visible and both control buttons remain disabled even if another client initiated the operation. JWT pairing and migration instructions are in [JWT setup](JWT.md).
+Cards use actual HA entity IDs and optional integration `entry_id`, never router credentials. Both modules and `card-common.js` ship inside the integration. Configure the control card's service-state entity to show backend transitions across clients. This integration supplies node groups, mode/delay services and a subscription-plan select that changes the main Selector and confirms routing. Automatic groups are read-only; nested groups are not assumed to be the final egress node. Quota subscription IDs are not inferred to match Mihomo groups: explicitly map them and configure card `group_name` as the main Selector. Missing Recorder data is a history error, not invented uptime.

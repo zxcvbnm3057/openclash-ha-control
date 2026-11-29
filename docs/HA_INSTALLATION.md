@@ -1,6 +1,6 @@
-# Home Assistant installation (0.3.0)
+# Home Assistant installation (0.4.1)
 
-Use `dist/openclash-ha-control-ha-0.3.0.tar.gz` and its SHA-256 sidecar. No local Python environment is required to build or install this package. From this project, `npm run build:ha` uses Node.js and native `tar`; `npm run check` and `npm test` validate sources without running Python. Build staging stays in a uniquely created project `.tmp/ha-build-*` directory and only that directory is removed.
+Use `dist/openclash-ha-control-ha-0.4.1.tar.gz` and its SHA-256 sidecar with router IPK 0.3.0-1. No local Python environment is required to build or install this package. From this project, `npm run build:ha` uses Node.js and native `tar`; `npm run check` and `npm test` validate sources without running Python. Build staging stays inside the project and is removed after building.
 
 ## Install
 
@@ -8,40 +8,33 @@ Use `dist/openclash-ha-control-ha-0.3.0.tar.gz` and its SHA-256 sidecar. No loca
 
 Add `https://github.com/zxcvbnm3057/openclash-ha-control` to HACS custom repositories with category **Integration**, download **OpenClash HA Control**, and restart HA. Add the integration under Devices & services using the configuration steps below. No release archive extraction is needed for the backend integration.
 
-HACS manages only `custom_components/openclash_ha_control`; the router IPK and optional `homeassistant/lovelace` JavaScript files and `homeassistant/packages/openclash-jwt.yaml` wrappers are separate. To use cards, copy all three JavaScript files into `/config/www/openclash-ha-control/` and the wrapper package into the packages directory as described below. Built-in entities and the OpenClash switch can be used without installing custom cards or wrappers.
+HACS manages `custom_components/openclash_ha_control`, including all bundled JavaScript in its `frontend` directory. Storage dashboards register the two card resources automatically when available. Install the router IPK separately. Built-in selects and the OpenClash switch work without custom cards.
 
 ### Alternative: manual archive
 
-1. Back up HA configuration. Extract the archive into HA's configuration directory (usually `/config`), merging directories rather than replacing existing configuration. It contains `custom_components/openclash_ha_control`, `www/openclash-ha-control` (all three JavaScript files), `packages/openclash-ha-control.yaml`, and this guide. No router installer or credentials are included.
-2. Disable the legacy `openclash.yaml` REST package and any duplicate scripts before enabling this integration. The shipped package wraps integration services for **both** authentication modes; its source is `homeassistant/packages/openclash-jwt.yaml`. Enable packages in `configuration.yaml`, merging with any existing `homeassistant` settings:
-
-```yaml
-homeassistant:
-  packages: !include_dir_named packages
-```
-
+1. Back up HA configuration. Extract the archive into HA's configuration directory (usually `/config`), merging directories rather than replacing existing configuration. It contains `custom_components/openclash_ha_control` (including all three JavaScript files) and this guide. No router installer or credentials are included.
+2. Disable old REST packages and duplicate scripts before enabling this integration. The control card uses integration services directly in both authentication modes; no HA YAML package configuration is needed.
 3. Validate HA configuration and restart HA. Under **Settings → Devices & services → Add integration**, choose **OpenClash HA Control**. Supply the full Bridge API base URL, for example `http://192.168.1.1:8088/cgi-bin/api/api`.
 4. Explicitly choose `none` or `jwt` to match the existing router configuration. `none` checks health without an Authorization header, generating or storing no key. `jwt` displays a public PEM for manual pairing; save only that public key on the router using your existing administration process and enable JWT before confirming. HA stores its private key only after successful confirmation. Existing JWT entries remain compatible. To change authentication mode, remove and re-add the integration. Removal deletes a stored key only when a key reference exists.
-5. Subscription ID selects an exact stable ID from `/quota/all`. Leave it blank only when the collection contains a single record. Multiple records require an explicit selection; no primary-source fallback is applied. Change selection and the explicit zero-total/unlimited policy in integration options.
+5. In integration options, configure `main_group` as the main Mihomo Selector (for example `Proxy`). Set `plan_mapping` to JSON mapping each stable quota subscription ID from `/quota/all` to its Mihomo group and/or provider. Usage always follows the observed active plan; an unmapped or ambiguous selection makes quota unavailable. The old subscription ID field remains for setup compatibility and never overrides active-plan provenance. Configure zero-total/unlimited policy only if the provider explicitly defines it.
 
 HA manages its own Python runtime; do not install Python on the workstation for these steps. HTTP is supported on a trusted LAN and HTTPS validates certificates.
 
 ## Dashboard
 
-Add these resources as **JavaScript modules**, then reload the dashboard:
+Storage dashboards register resources automatically. If registration is unavailable, including YAML resource mode, add these **JavaScript modules**, then reload the dashboard:
 
-- `/local/openclash-ha-control/openclash-control-card.js`
-- `/local/openclash-ha-control/proxy-node-card.js`
+- `/openclash_ha_control/openclash-control-card.js?v=0.4.1`
+- `/openclash_ha_control/proxy-node-card.js?v=0.4.1`
 
-Keep `card-common.js` beside both files. For a fresh single integration entry, the control card uses these exact entity IDs:
+Remove old `/local/openclash-ha-control/` resources to avoid loading duplicate custom elements. For a fresh single integration entry, the control card uses these exact entity IDs:
 
 ```yaml
 type: custom:openclash-control-card
 running_entity: binary_sensor.openclash_ha_running
 api_entity: binary_sensor.openclash_ha_api
 service_state_entity: sensor.openclash_ha_service_state
-start_script: script.openclash_start
-stop_script: script.openclash_stop
+# entry_id: required only when more than one OpenClash integration is loaded
 quota_entities:
   Used: sensor.openclash_ha_quota_used
   Total: sensor.openclash_ha_quota_total
@@ -50,24 +43,41 @@ quota_entities:
   Expiry: sensor.openclash_ha_quota_expire
 ```
 
-Other entities are `switch.openclash_ha_openclash`, `binary_sensor.openclash_ha_quota_stale`, `sensor.openclash_ha_quota_upload`, `sensor.openclash_ha_quota_download`, and `sensor.openclash_ha_quota_updated_at`. Refresh uses `script.openclash_quota_refresh` or `openclash_ha_control.refresh`. Registry collisions or renamed entities require using the actual IDs shown in HA. For multiple integration entries, add the intended `entry_id` to each wrapper service call and use the corresponding entity IDs.
+Other entities are `switch.openclash_ha_openclash`, `binary_sensor.openclash_ha_quota_stale`, `sensor.openclash_ha_quota_upload`, `sensor.openclash_ha_quota_download`, and `sensor.openclash_ha_quota_updated_at`. Refresh uses `openclash_ha_control.refresh`. Registry collisions or renamed entities require using the actual IDs shown in HA. For multiple integration entries, add the intended `entry_id` to the card configuration or service data and use the corresponding entity IDs. With a sole loaded entry, omit `entry_id`.
 
-## Proxy nodes: separate Clash Controller integration
+The control card calls `openclash_ha_control.start` and `openclash_ha_control.stop`, waits for backend completion, refreshes status entities and confirms actual running state. Both buttons are disabled during local work or backend `starting`/`stopping` transitions. No auxiliary script entity availability is required.
 
-Install and configure **Clash Controller** separately with the Mihomo controller address and its secret in HA. This package controls the Bridge service/quota; node selectors, controller mode and delay-test services are supplied by Clash Controller. Never put the controller secret in dashboard YAML. Obtain the device ID and actual select entity IDs from HA; the IDs below are examples and must be replaced:
+Quota size sensors retain native bytes for calculations and suggest **GiB with two decimal places** in HA. Remaining percent suggests two decimal places too; existing HA entity unit/precision overrides still take precedence. The control card converts recognized size units to GiB (including states already converted by HA), shows percentages with two decimal places, and leaves timestamps unchanged. Optional card setting `quota_precision: 2` accepts integers from 0 to 6 and controls both size and percent formatting; it does not change sensor values or HA preferences.
+
+## Proxy nodes
+
+The integration discovers Selector groups and creates selects automatically, plus `select.openclash_ha_mode` and `select.openclash_ha_subscription`. Every group also has current-member and selected-member latency sensors. Group IDs use stable hashes; find actual IDs under the integration's device. Removed groups become unavailable; newly discovered groups register without restarting. URLTest/Fallback/LoadBalance groups have sensors and remain read-only. Latency sensors show the most recent positive delay in Mihomo history; absent/failed measurements are unavailable, never zero. No controller credentials belong in HA or dashboard YAML.
 
 ```yaml
 type: custom:proxy-node-card
 entity: select.replace_with_actual_group_entity
-device_id: REPLACE_WITH_CLASH_CONTROLLER_DEVICE_ID
-group_name: AKY-JAPAN
-mode_entity: select.replace_with_actual_mode_entity
+group_name: Proxy # Main Selector; must match integration main_group
+mode_entity: select.openclash_ha_mode
+remaining_percent_entity: sensor.openclash_ha_quota_remaining_percent
+subscription_entity: select.openclash_ha_subscription
+# entry_id: required only when more than one OpenClash integration is loaded
 ```
 
-Use the exact API group name. `AKY-JAPAN` is a verified selector on the tested router; another existing user-defined group name is equally valid. `GLOBAL` is also a selector there. Automatic groups remain read-only in the card.
+Use the exact API group name. The card expands to list members, tests at most four concurrently, and checks selection readback. Test timeout is 1–5000 ms; HA requests allow ten seconds and router CGI allows fifteen. `get_latency_service` returns `{latency: {node: milliseconds}}`. `api_call_service` permits only GET `proxies`, `proxies/<URL-encoded name>`, sanitized `providers/proxies` and sanitized `configs`; it cannot forward arbitrary requests. Both services accept optional `entry_id`, resolved only when a sole integration is loaded. Delay uses control authorization; reads use read authorization.
+
+With `remaining_percent_entity`, clicking the percentage expands this card itself. The upper area selects the subscription plan; the lower area shows two-column node tiles, highlights the selected node, and displays each latency test result in its tile. The retest button tests every listed member. This custom card does not change HA's standard sensor more-info dialog. Dropdown selection switches the main Selector to the mapped group or a validated member of the mapped provider, verifies router readback and then verifies active-plan quota. It never changes usage display independently of routing.
+
+For example, integration option `plan_mapping`:
+
+```json
+{
+  "quota-id-a": {"group": "Plan A"},
+  "quota-id-b": {"provider": "Provider B"}
+}
+```
+
+`Plan A` must be a direct member group of the main Selector. Its node tiles control that group's Selector. Provider mapping supports direct nodes in the main Selector: provider membership comes from fixed `/providers/proxies`, tiles show only its nodes that also belong to the main Selector, and the dropdown retains the current matching node or selects the first valid member. Duplicate provenance, absent providers and unknown current nodes do not select a different quota record. If an automatic mapped group is active, its nodes remain read-only.
 
 ## Verification and limits
-
-The supplied live-test baseline reports Bridge none-mode queries, collection and refresh passed; Mihomo version `alpha-smart`, mode `rule`, selectors `AKY-JAPAN`/`GLOBAL`, and a successful Canadian node delay of 283 ms. Special placeholder nodes returned the expected 503. These results are prior live observations, not a new HA installation test.
 
 After installation, verify health/status, subscription selection and quota attributes in HA. Start/stop and reboot persistence require deliberate device acceptance; this development task performs no device writes. The control services wait for operation completion and verify runtime state. Offline Node tests parse Python and check contracts; Python unittest sources in `tests/ha-integration_unittest.py` require an existing HA environment and are not executed by Node checks.

@@ -1,12 +1,95 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TimeoutError, apiGet, responseService, withTimeout } from '../homeassistant/lovelace/card-common.js';
-import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, proxyConfig, selectAndConfirm, sortedMembers } from '../homeassistant/lovelace/proxy-node-card.js';
-import { OpenClashControlCard, confirmRunning, controlConfig, controlStatus, historySegments, runControl } from '../homeassistant/lovelace/openclash-control-card.js';
+import { TimeoutError, apiGet, responseService, withTimeout } from '../custom_components/openclash_ha_control/frontend/card-common.js';
+import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, planDetail, proxyConfig, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
+import { OpenClashControlCard, confirmRunning, controlConfig, controlStatus, formatQuota, historySegments, runControl } from '../custom_components/openclash_ha_control/frontend/openclash-control-card.js';
 
-const proxy = { entity: 'select.proxy', group_name: 'HK / 节点?#', device_id: 'device', mode_entity: 'select.mode', request_timeout: 1000 };
-const control = { running_entity: 'binary_sensor.running', api_entity: 'binary_sensor.api', start_script: 'script.start', stop_script: 'script.stop', operation_timeout: 1000 };
+const proxy = { entity: 'select.proxy', group_name: 'HK / 节点?#', entry_id: 'entry', mode_entity: 'select.mode', request_timeout: 1000 };
+const control = { running_entity: 'binary_sensor.running', api_entity: 'binary_sensor.api', operation_timeout: 1000 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+
+test('plan tiles follow mapped group or provider provenance and fail closed after routing changes', async () => {
+  const config = { ...proxy, group_name: 'Main', subscription_entity: 'select.plan' };
+  const plan = { state: 'a', attributes: { plan_mapping: { a: { group: 'Plan A' }, b: { provider: 'Provider B' } } } };
+  let current = 'Plan A';
+  const hass = { states: { 'select.plan': plan }, callWS: async message => {
+    const endpoint = message.service_data.api_endpoint;
+    const value = endpoint === 'proxies/Main' ? { type: 'Selector', all: ['Plan A', 'B1', 'Other'], now: current }
+      : endpoint === 'proxies/Plan%20A' ? { type: 'Selector', all: ['A1', 'A2'], now: 'A2' }
+        : { providers: { 'Provider B': { proxies: [{ name: 'B1' }, { name: 'B2' }] } } };
+    return { response: { response: value } };
+  } };
+  let resolved = await planDetail(hass, config);
+  assert.equal(resolved.group, 'Plan A');
+  assert.deepEqual(resolved.detail.members, ['A1', 'A2']);
+  current = 'B1';
+  await assert.rejects(planDetail(hass, config), /no longer uses/);
+  plan.state = 'b';
+  resolved = await planDetail(hass, config);
+  assert.equal(resolved.group, 'Main');
+  assert.deepEqual(resolved.detail.members, ['B1']);
+  assert.equal(resolved.detail.current, 'B1');
+});
+
+test('remaining percent expands in-card subscription chooser and colored two-column node tiles', async () => {
+  const original = globalThis.document;
+  globalThis.document = { createElement: tag => ({
+    tag, children: [], attributes: {}, listeners: {}, textContent: '',
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    get firstChild() { return this.children[0]; },
+    setAttribute(key, value) { this.attributes[key] = value; },
+    addEventListener(key, listener) { this.listeners[key] = listener; },
+  }) };
+  try {
+    const calls = [];
+    const card = Object.assign(Object.create(ProxyNodeCard.prototype), {
+      config: { ...proxy, remaining_percent_entity: 'sensor.percent', subscription_entity: 'select.plan' },
+      expanded: false, epoch: 0, batch: new LatencyBatch(), shadowRoot: document.createElement('shadow'),
+      detail: groupDetail({ type: 'Selector', now: 'A', all: ['A', 'B'] }),
+      refresh: async () => {}, _hass: { states: {
+        'sensor.percent': { state: '52.125' }, 'select.proxy': { state: 'A' },
+        'select.plan': { state: 'plan-id', attributes: { options: ['plan-id'], subscriptions: [{ id: 'plan-id', name: 'Monthly' }] } },
+      }, callService: async (...args) => calls.push(args) },
+    });
+    card.render();
+    let content = card.shadowRoot.children[1];
+    assert.match(content.firstChild.textContent, /Remaining percent: 52.13 %/);
+    await content.firstChild.listeners.click();
+    content = card.shadowRoot.children[1];
+    const dropdown = content.children.find(node => node.attributes['aria-label'] === 'Subscription plan');
+    assert.equal(dropdown.children[1].textContent, 'Monthly');
+    const grid = content.children.find(node => node.attributes.class === 'nodes node-grid');
+    assert.equal(grid.children.length, 2);
+    assert.equal(grid.children[0].className, 'row selected');
+    assert.ok(content.children.some(node => /Retest/.test(node.textContent)));
+    await card.choosePlan('plan-id');
+    assert.deepEqual(calls, [['select', 'select_option', { entity_id: 'select.plan', option: 'plan-id' }]]);
+  } finally { if (original === undefined) delete globalThis.document; else globalThis.document = original; }
+});
+
+test('quota formatting converts HA size units once and defaults to two decimals', () => {
+  const state = (value, unit) => ({ state: value, attributes: { unit_of_measurement: unit } });
+  for (const [value, unit] of [['1610612736', 'B'], ['1536', 'MiB'], ['1.5', 'GiB'], ['1.610612736', 'GB']]) {
+    assert.equal(formatQuota(state(value, unit)), '1.50 GiB');
+  }
+  assert.equal(formatQuota(state('0', 'B')), '0.00 GiB');
+  assert.equal(formatQuota(state('97', '%')), '97.00 %');
+  assert.equal(formatQuota(state('12.3456', '%')), '12.35 %');
+  assert.equal(formatQuota(state('1610612736', 'B'), 3), '1.500 GiB');
+  assert.equal(formatQuota(state('97', '%'), 0), '97 %');
+  assert.equal(formatQuota(state('2026-11-29T00:00:00+00:00')), '2026-11-29T00:00:00+00:00');
+  assert.equal(formatQuota(state('10', 'days')), '10 days');
+  for (const value of ['', ' ', 'unknown', 'unavailable', 'NaN', 'Infinity', '-1']) {
+    assert.equal(formatQuota(state(value, 'B')), 'Unavailable');
+  }
+  assert.equal(formatQuota(undefined), 'Unavailable');
+  assert.equal(controlConfig(control).quota_precision, 2);
+  assert.equal(controlConfig({ ...control, quota_precision: 0 }).quota_precision, 0);
+  for (const quota_precision of [-1, 7, 1.5, NaN]) {
+    assert.throws(() => controlConfig({ ...control, quota_precision }), /quota_precision/);
+  }
+});
 
 test('configuration rejects missing/wrong entities and unsafe or invalid options', () => {
   assert.throws(() => proxyConfig({}), /entity/);
@@ -15,7 +98,10 @@ test('configuration rejects missing/wrong entities and unsafe or invalid options
   assert.throws(() => proxyConfig({ ...proxy, timeout: 0 }), /timeout/);
   assert.throws(() => proxyConfig({ ...proxy, request_timeout: 100 }), /request_timeout/);
   assert.equal(proxyConfig({ ...proxy, request_timeout: undefined }).timeout, 5000);
-  assert.throws(() => controlConfig({ ...control, start_script: 'rest_command.start' }), /script/);
+  for (const entry_id of [null, '', ' ', 42, {}]) {
+    assert.throws(() => controlConfig({ ...control, entry_id }), /entry_id/);
+  }
+  assert.equal(controlConfig({ ...control, entry_id: 'entry' }).entry_id, 'entry');
   assert.throws(() => controlConfig({ ...control, history_hours: 0 }), /history_hours/);
   assert.throws(() => controlConfig({ ...control, quota_entities: [] }), /quota_entities/);
   assert.equal(controlConfig(control).history_hours, 24);
@@ -31,8 +117,8 @@ test('HA response service uses authenticated websocket response envelope and exa
   const result = await apiGet(hass, proxy, `proxies/${encodeURIComponent(proxy.group_name)}`);
   assert.equal(result.now, 'A');
   assert.deepEqual(calls[0], {
-    type: 'call_service', domain: 'clash_controller', service: 'api_call_service',
-    service_data: { device_id: 'device', api_endpoint: 'proxies/HK%20%2F%20%E8%8A%82%E7%82%B9%3F%23', api_method: 'GET' }, return_response: true,
+    type: 'call_service', domain: 'openclash_ha_control', service: 'api_call_service',
+    service_data: { entry_id: 'entry', api_endpoint: 'proxies/HK%20%2F%20%E8%8A%82%E7%82%B9%3F%23', api_method: 'GET' }, return_response: true,
   });
   await assert.rejects(responseService({ callWS: async () => ({}) }, 'get_latency_service', {}), /Missing HA/);
   await assert.rejects(apiGet({ callWS: async () => ({ response: { response: 'invalid' } }) }, proxy, 'configs'), /Invalid Clash/);
@@ -155,7 +241,7 @@ test('HA updates show external transitions and disable both controls regardless 
       config: { ...control, service_state_entity: 'sensor.service' }, expanded: true, busy: false,
       shadowRoot: document.createElement('shadow'), renderHistory() {},
     });
-    const states = { 'script.start': { state: 'off' }, 'script.stop': { state: 'off' } };
+    const states = {};
     for (const state of ['starting', 'stopping']) {
       for (const runtime of ['on', 'off', 'unavailable']) {
         states[control.running_entity] = { state: runtime };
@@ -199,19 +285,45 @@ test('Recorder timeline retains unknown gaps, initial state and bounded timestam
   assert.throws(() => historySegments({}, control.running_entity, 100, 800), /Invalid history/);
 });
 
-test('control waits for script service, refreshes entities and confirms fresh HA state', async () => {
+test('control calls integration services directly, waits for completion and confirms fresh HA state', async () => {
   const calls = [];
+  const gate = deferred();
   let readback = 'on';
   const hass = {
-    callService: async (...args) => { calls.push(args); },
+    callService: async (...args) => { calls.push(args); if (args[0] === 'openclash_ha_control') await gate.promise; },
     callApi: async (...args) => { calls.push(args); return { state: readback }; },
   };
-  await runControl(hass, control, true);
-  assert.deepEqual(calls, [['script', 'start', {}], ['homeassistant', 'update_entity', { entity_id: [control.running_entity, control.api_entity] }], ['GET', 'states/binary_sensor.running']]);
+  const pending = runControl(hass, control, true);
+  assert.deepEqual(calls, [['openclash_ha_control', 'start', {}]]);
+  gate.resolve(); await pending;
+  assert.deepEqual(calls, [['openclash_ha_control', 'start', {}], ['homeassistant', 'update_entity', { entity_id: [control.running_entity, control.api_entity] }], ['GET', 'states/binary_sensor.running']]);
+  calls.length = 0; readback = 'off';
+  await runControl(hass, { ...control, entry_id: 'router-two' }, false);
+  assert.deepEqual(calls[0], ['openclash_ha_control', 'stop', { entry_id: 'router-two' }]);
   readback = 'unavailable';
   await assert.rejects(confirmRunning(hass, control.running_entity, false, 10, 1), /does not confirm/);
-  await assert.rejects(runControl({ callService: async () => { throw new Error('Script failed'); } }, control, true), /Script failed/);
+  await assert.rejects(runControl({ callService: async () => { throw new Error('Service failed'); } }, control, true), /Service failed/);
   await assert.rejects(runControl({ callService: async () => {} }, control, true), /cannot be confirmed/);
+});
+
+test('control local busy state prevents duplicate calls without auxiliary entities', async () => {
+  const gate = deferred(); let calls = 0;
+  const card = Object.assign(Object.create(OpenClashControlCard.prototype), {
+    config: control, busy: false, render() {},
+    _hass: {
+      states: {},
+      callService: async () => { calls++; await gate.promise; },
+      callApi: async () => ({ state: 'on' }),
+    },
+  });
+  const pending = card.operate(true);
+  assert.equal(card.busy, true);
+  await card.operate(true); await card.operate(false);
+  assert.equal(calls, 1);
+  gate.resolve(); await pending;
+  assert.equal(card.busy, false);
+  assert.equal(card.error, '');
+  assert.match(card.message, /confirmed/);
 });
 
 test('control confirmation tolerates template propagation and transient API errors', async () => {

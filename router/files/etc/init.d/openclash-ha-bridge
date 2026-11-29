@@ -11,7 +11,7 @@ start_service() {
   [ -n "$address" ] && [ -n "$port" ] || return 1
 
   procd_open_instance http
-  procd_set_param command /usr/sbin/uhttpd -f -h /usr/lib/openclash-ha-bridge/www -p "$address:$port" -x /cgi-bin -t 5 -T 5 -k 0 -A 0 -D
+  procd_set_param command /usr/sbin/uhttpd -f -h /usr/lib/openclash-ha-bridge/www -p "$address:$port" -x /cgi-bin -t 15 -T 15 -k 0 -A 0 -D
   procd_set_param respawn 3600 5 5
   procd_set_param file /etc/openclash-ha-bridge/config.json
   procd_close_instance

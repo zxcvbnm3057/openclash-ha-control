@@ -23,6 +23,57 @@ test('all router Lua sources compile in available Lua runtime',()=>{
     assert.equal(rc,lua.LUA_OK,`${name}: ${rc===lua.LUA_OK?'':to_jsstring(lua.lua_tostring(L,-1))}`);
   }
 });
+test('node adapter restricts writes, encodes names, sanitizes configs and confirms readback',()=>run(`
+local core=require('core'); local calls={}; local group={type='Selector',all={'A /?#','B'},now='B'}
+local values={proxies={proxies={Group=group}},configs={mode='rule',secret='private'},group=group,delay={delay=42}}
+local p={core=core,controller=function() return {url='http://127.0.0.1:9090',headers={Authorization='Bearer current'}} end,
+ encode=function(v) return v end,decode=function(v) return values[v] end}
+p.fetch=function(url,headers,budget,only,method,data)
+ assert(headers.Authorization=='Bearer current');calls[#calls+1]={url=url,method=method,data=data}
+ if method=='PUT' then group.now=data.name; return {} end
+ if method=='PATCH' then values.configs.mode=data.mode;return {} end
+ if url:find('/delay?',1,true) then assert(budget==7);return {},nil,'delay' end
+ return {},nil,url:match('/proxies$') and 'proxies' or url:match('/configs$') and 'configs' or 'group'
+end
+package.preload.platform=function() return p end
+local n=require('nodes')
+local status,result=n.handle('/api/configs');assert(status==200 and result.mode=='rule' and result.secret==nil)
+local old_fetch=p.fetch
+p.fetch=function() values.providers={providers={P={url='https://private/token',proxies={{name='A',type='Shadowsocks',secret='private'}}}}};return {},nil,'providers' end
+status,result=n.handle('/api/providers/proxies');assert(status==200 and result.providers.P.url==nil and result.providers.P.proxies[1].secret==nil and result.providers.P.proxies[1].name=='A')
+p.fetch=old_fetch
+status,result=n.handle('/api/select',{group='G /?#',name='A /?#'})
+assert(status==200 and result.now=='A /?#')
+assert(calls[#calls-1].url:find('/proxies/G%20%2F%3F%23',1,true) and calls[#calls-1].method=='PUT')
+local count=#calls;assert(n.handle('/api/select',{group='G',name='absent'})==400 and #calls==count+1)
+group.type='URLTest';assert(n.handle('/api/select',{group='G',name='B'})==400)
+assert(n.handle('/api/mode',{mode='script'})==400)
+status,result=n.handle('/api/mode',{mode='global'});assert(status==200 and result.mode=='global')
+status,result=n.handle('/api/delay',{node='A /?#',url='https://test.example/204?a=1&b=2',timeout=5000})
+assert(status==200 and result.latency['A /?#']==42)
+assert(calls[#calls].url:find('url=https%3A%2F%2Ftest.example%2F204%3Fa%3D1%26b%3D2&timeout=5000',1,true))
+for _,timeout in ipairs({0,5001,1.5,'5000'}) do assert(n.handle('/api/delay',{node='A',url='https://test.example',timeout=timeout})==400) end
+assert(n.handle('/api/delay',{node='A',url='file:///private',timeout=5000})==400)
+assert(n.handle('/api/mode',{mode='rule',endpoint='/private'})==400)
+values.delay.delay=0;assert(n.handle('/api/delay',{node='A',url='https://test.example',timeout=5000})==503)
+p.fetch=function() return nil,'remote_auth_failed' end
+status,result=n.handle('/api/proxies');assert(status==503 and result.error.code=='remote_auth_failed')
+`,['core','nodes']));
+test('node API authenticates before bounded JSON reads and preserves zero-body legacy routes',()=>run(`
+local core=require('core');local reads=0;local decoded={mode='rule'}
+package.preload.platform=function() return {core=core,decode=function() return decoded end} end
+package.preload.operations=function() return {} end
+package.preload.nodes=function() return {handle=function(path,data) assert(data==decoded);return 200,data end} end
+local api=require('api');local c={auth={mode='none'}}
+local env={REQUEST_METHOD='POST',PATH_INFO='/api/mode',CONTENT_TYPE='application/json',CONTENT_LENGTH='15',read_body=function(n) reads=reads+1;assert(n==15);return '{"mode":"rule"}' end}
+assert(api.handle(c,env)==200 and reads==1)
+for _,length in ipairs({'8193','-1','1.5','bad','0'}) do env.CONTENT_LENGTH=length;assert(api.handle(c,env)==400) end
+assert(reads==1);env.CONTENT_LENGTH='15';env.HTTP_TRANSFER_ENCODING='chunked';assert(api.handle(c,env)==400 and reads==1)
+env.HTTP_TRANSFER_ENCODING=nil;env.CONTENT_TYPE='application/json-bogus';assert(api.handle(c,env)==400 and reads==1)
+env.CONTENT_TYPE='application/json';env.PATH_INFO='/api/start';assert(api.handle(c,env)==400 and reads==1)
+package.loaded.jwt={authorize=function() return false,403,'scope' end};c.auth.mode='jwt';env.PATH_INFO='/api/delay'
+assert(api.handle(c,env)==403 and reads==1)
+`,['core','api']));
 test('nixio permissions use octal strings for runtime, atomic files and locks',()=>run(`
 local directories={}; local modes={}
 local function mode(value) assert(type(value)=='string' and value:match('^0[0-7][0-7][0-7]$'),'nixio requires an octal permission string') end
@@ -228,6 +279,16 @@ assert(runs[2].config:find('User-Agent: Clash',1,true))
 assert(runs[1].config:find('request = "GET"',1,true) and runs[1].config:find('max-filesize = 2097152',1,true))
 assert(runs[1].seconds<=21 and runs[1].args[2]=='--disable')
 assert(next(files)==nil)
+`,['core','platform']));
+test('fixed controller transport writes JSON through private curl config and rejects redirects',()=>run(platformMock+`
+responses={{headers='HTTP/2 204\\n\\n'}}
+local h,e=p.fetch('http://127.0.0.1:9090/proxies/G',{Authorization='Bearer secret'},3,false,'PUT','{"name":"A"}')
+assert(h and not e and runs[1].config:find('request = "PUT"',1,true))
+assert(runs[1].config:find('Content-Type: application/json',1,true) and runs[1].config:find('data = ',1,true))
+assert(#runs[1].args==4 and not runs[1].args[4]:find('secret',1,true) and next(files)==nil)
+responses={{headers='HTTP/2 302\\nLocation: /other\\n\\n'}}
+h,e=p.fetch('http://127.0.0.1:9090/proxies',{},3,false,'GET')
+assert(not h and e=='unsafe_redirect' and next(files)==nil)
 `,['core','platform']));
 test('transport preserves same-origin auth and fails explicitly on auth/transfer errors',()=>run(platformMock+`
 responses={{headers='HTTP/2 302\\nLocation: /next\\n\\n'},{headers='HTTP/2 401\\n\\n'}}

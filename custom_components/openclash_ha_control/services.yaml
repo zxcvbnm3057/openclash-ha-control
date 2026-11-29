@@ -24,3 +24,44 @@ refresh:
       selector:
         config_entry:
           integration: openclash_ha_control
+get_latency_service:
+  name: Test node latency
+  description: Test one node with control authorization; at most four concurrent calls per router.
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: openclash_ha_control
+    node:
+      required: true
+      selector:
+        text:
+    url:
+      required: true
+      selector:
+        text:
+    timeout:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 5000
+          mode: box
+api_call_service:
+  name: Read node details
+  description: Read only proxies, proxies/<URL-encoded name>, or sanitized configs. Returns a response envelope.
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: openclash_ha_control
+    api_endpoint:
+      required: true
+      selector:
+        text:
+    api_method:
+      default: GET
+      selector:
+        select:
+          options:
+            - GET

@@ -30,6 +30,10 @@ async def async_setup_entry(hass, entry):
     coordinator = OpenClashCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    from .node_services import register_services
+    from .frontend import async_setup_frontend
+    register_services(hass)
+    await async_setup_frontend(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_update_options))
 
@@ -65,7 +69,7 @@ async def async_unload_entry(hass, entry):
         return False
     hass.data[DOMAIN].pop(entry.entry_id)
     if not hass.data[DOMAIN]:
-        for service in ("start", "stop", "refresh"):
+        for service in ("start", "stop", "refresh", "get_latency_service", "api_call_service"):
             hass.services.async_remove(DOMAIN, service)
     return True
 

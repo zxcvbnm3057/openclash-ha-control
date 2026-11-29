@@ -33,12 +33,15 @@
     "step": {
       "init": {
         "title": "订阅选择",
-        "description": "选择 /quota/all 中的稳定 ID。留空仅选择唯一记录。总量为零时默认未知，仅在服务商明确表示不限量时启用对应选项。",
+        "description": "配置主 Selector 名称，以及订阅配额 ID 到 Mihomo group/provider 的 JSON 映射。用量始终跟随主 Selector 当前使用的套餐；未映射或归属冲突时显示不可用。总量为零时默认未知。",
         "data": {
           "subscription_id": "订阅 ID（可选）",
-          "zero_total_unlimited": "将零总量视为不限量"
+          "zero_total_unlimited": "将零总量视为不限量",
+          "main_group": "主 Selector 分组名称",
+          "plan_mapping": "订阅到 group/provider 的映射（JSON）"
         }
       }
-    }
+    },
+    "error": {"invalid_plan_mapping": "请输入以订阅 ID 为键、group/provider 名称为值的 JSON 对象。"}
   }
 }

@@ -92,7 +92,10 @@ function M.verify_jwt(key_path,message,signature)
   return ok and verified==true, not ok and 'jwt_verifier_error' or (verified~=true and 'jwt_signature_rejected' or nil)
 end
 local function config_escape(s) return '"'..s:gsub('\\','\\\\'):gsub('"','\\"')..'"' end
-function M.fetch(url,headers,budget,headers_only)
+function M.fetch(url,headers,budget,headers_only,method,payload)
+  local fixed_method=method~=nil
+  method=method or 'GET'
+  if method~='GET' and method~='PUT' and method~='PATCH' then return nil,'invalid_method' end
   if not core.url(url) then return nil,'invalid_url' end
   local started=os.time(); local current=url; local active=headers or {}
   local stem=M.root..'/curl-'..nixio.getpid()
@@ -103,7 +106,11 @@ function M.fetch(url,headers,budget,headers_only)
     if remaining<1 then clean(); return nil,'fetch_timeout' end
     local f=io.open(cfg,'wb'); if not f then clean(); return nil,'fetch_config_failed' end
     if not fs.chmod(cfg,'0600') then f:close(); clean(); return nil,'fetch_permissions_failed' end
-    local lines={'url = '..config_escape(current),'silent','request = "GET"','connect-timeout = 5','max-time = '..remaining,'max-filesize = 2097152','proto = "=http,https"','dump-header = '..config_escape(hdr),'output = '..config_escape(body)}
+    local lines={'url = '..config_escape(current),'silent','request = '..config_escape(method),'connect-timeout = 5','max-time = '..remaining,'max-filesize = 2097152','proto = "=http,https"','dump-header = '..config_escape(hdr),'output = '..config_escape(body)}
+    if payload then
+      lines[#lines+1]='header = "Content-Type: application/json"'
+      lines[#lines+1]='data = '..config_escape(payload)
+    end
     for k,v in pairs(active) do lines[#lines+1]='header = '..config_escape(k..': '..v) end
     f:write(table.concat(lines,'\n')..'\n'); f:close()
     local good,exit=M.run({'curl','--disable','--config',cfg},remaining+1,nil,4096)
@@ -118,10 +125,11 @@ function M.fetch(url,headers,budget,headers_only)
     end
     if not status then clean(); return nil,e end
     if status>=200 and status<300 then
-      local payload=headers_only and nil or M.read(body,65536)
+      local payload=headers_only and nil or M.read(body,2097152)
       clean(); return h,nil,payload
     end
     if status==301 or status==302 or status==303 or status==307 or status==308 then
+      if fixed_method then clean(); return nil,'unsafe_redirect' end
       if redirect==3 then clean(); return nil,'redirect_limit' end
       local target,same=core.redirect(current,h.location)
       if not target then clean(); return nil,'unsafe_redirect' end

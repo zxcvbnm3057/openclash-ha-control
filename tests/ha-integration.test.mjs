@@ -33,9 +33,9 @@ test('HA manifest, translations and service descriptions are usable', () => {
     assert.match(translated.config.step.public_key.description, /\{url\}/);
   }
   const services = YAML.parse(read('services.yaml'));
-  assert.deepEqual(Object.keys(services).sort(), ['refresh', 'start', 'stop']);
+  assert.deepEqual(Object.keys(services).sort(), ['api_call_service', 'get_latency_service', 'refresh', 'start', 'stop']);
   for (const value of Object.values(services)) {
-    assert.deepEqual(Object.keys(value.fields), ['entry_id']);
+    assert.ok(value.fields.entry_id);
   }
 });
 
@@ -69,7 +69,7 @@ test('HA none mode bypasses signing and key storage while legacy entries default
   }
 });
 
-test('HA install archive includes integration, cards, wrapper and guide without router files', () => {
+test('HA install archive includes integration, cards and guide without YAML packages or router files', () => {
   const build = spawnSync(process.execPath, ['scripts/build-ha.mjs'], { encoding: 'utf8' });
   assert.equal(build.status, 0, build.stderr);
   const version = JSON.parse(read('manifest.json')).version;
@@ -78,15 +78,19 @@ test('HA install archive includes integration, cards, wrapper and guide without 
   const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8' });
   assert.equal(listing.status, 0, listing.stderr);
   const files = listing.stdout.replaceAll('\\', '/').split(/\r?\n/);
-  for (const file of ['custom_components/openclash_ha_control/config_flow.py', 'www/openclash-ha-control/card-common.js',
-    'www/openclash-ha-control/openclash-control-card.js', 'www/openclash-ha-control/proxy-node-card.js',
-    'packages/openclash-ha-control.yaml', 'HA_INSTALLATION.md']) assert.ok(files.includes(file), file);
-  assert.ok(files.every(file => !file || /^(custom_components\/|www\/|packages\/|HA_INSTALLATION\.md$)/.test(file)));
+  for (const file of ['custom_components/openclash_ha_control/config_flow.py', 'custom_components/openclash_ha_control/frontend/card-common.js',
+    'custom_components/openclash_ha_control/frontend/openclash-control-card.js', 'custom_components/openclash_ha_control/frontend/proxy-node-card.js',
+    'HA_INSTALLATION.md']) assert.ok(files.includes(file), file);
+  assert.ok(files.every(file => !file || /^(custom_components\/|HA_INSTALLATION\.md$)/.test(file)));
+  assert.ok(files.every(file => !/^packages\//.test(file)));
   assert.ok(files.every(file => !/\.pyc|__pycache__|secrets|router\//.test(file)));
   assert.equal(readFileSync(`${archive}.sha256`, 'utf8'), `${createHash('sha256').update(readFileSync(archive)).digest('hex')}  ${name}\n`);
-  const wrapper = spawnSync('tar', ['-xOzf', archive, 'packages/openclash-ha-control.yaml'], { encoding: 'utf8' });
-  assert.equal(wrapper.status, 0, wrapper.stderr);
-  assert.deepEqual(YAML.parse(wrapper.stdout), YAML.parse(readFileSync(resolve('homeassistant', 'packages', 'openclash-jwt.yaml'), 'utf8')));
+});
+
+test('frontend resources use the integration release version', () => {
+  assert.match(read('const.py'), new RegExp(`VERSION = "${JSON.parse(read('manifest.json')).version.replaceAll('.', '\\.') }"`));
+  assert.match(read('frontend.py'), /from \.const import VERSION/);
+  assert.match(read('frontend.py'), /\?v=\{VERSION\}/);
 });
 
 test('HA always consumes a collection and owns selection and quota policy', () => {
@@ -94,6 +98,7 @@ test('HA always consumes a collection and owns selection and quota policy', () =
   assert.match(coordinator, /await self\.client\.request\("\/quota\/all"\)/);
   assert.doesNotMatch(coordinator, /request\("\/quota"\)/);
   assert.match(coordinator, /self\.quota = select_quota\(/);
+  assert.match(coordinator, /active_plan\(/);
   assert.match(coordinator, /except \(BridgeError, ValueError\)/);
   const helper = read('quota.py');
   assert.match(helper, /used = upload \+ download/);

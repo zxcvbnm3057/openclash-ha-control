@@ -41,7 +41,7 @@ export function binaryValue(state) {
 export async function responseService(hass, service, data, timeout = 10000) {
   if (typeof hass?.callWS !== 'function') throw new Error('Home Assistant WebSocket is unavailable.');
   const result = await withTimeout(hass.callWS({
-    type: 'call_service', domain: 'clash_controller', service,
+    type: 'call_service', domain: 'openclash_ha_control', service,
     service_data: data, return_response: true,
   }), timeout);
   if (!result || typeof result.response !== 'object' || !result.response) throw new Error('Missing HA service response.');
@@ -50,7 +50,7 @@ export async function responseService(hass, service, data, timeout = 10000) {
 
 export async function apiGet(hass, config, endpoint) {
   const result = await responseService(hass, 'api_call_service', {
-    device_id: config.device_id, api_endpoint: endpoint, api_method: 'GET',
+    ...(config.entry_id ? { entry_id: config.entry_id } : {}), api_endpoint: endpoint, api_method: 'GET',
   }, config.request_timeout);
   if (!result.response || typeof result.response !== 'object' || Array.isArray(result.response)) {
     throw new Error('Invalid Clash API detail response.');
@@ -88,6 +88,9 @@ export const cardStyle = `
   .muted { color:var(--secondary-text-color); }
   .nodes { max-height:28rem; overflow:auto; }
   .nodes button { width:100%; text-align:start; }
+  .node-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .node-grid .row { margin-top:0; overflow-wrap:anywhere; }
+  .node-grid .selected { color:var(--text-primary-color,#fff); background:var(--primary-color,#03a9f4); border-color:var(--primary-color,#03a9f4); }
   .selected { border-color:var(--primary-color); }
   svg { width:100%; height:100px; }
 `;

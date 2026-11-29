@@ -1,8 +1,8 @@
 {
   "name": "openclash-ha-bridge",
   "title": "OpenClash HA Bridge",
-  "version": "0.2.0",
-  "release": 11,
+  "version": "0.3.0",
+  "release": 1,
   "description": "Home Assistant bridge with LuCI configuration and JWT public-key pairing",
   "author": "OpenClash HA Control contributors",
   "tags": ["net", "tool"],

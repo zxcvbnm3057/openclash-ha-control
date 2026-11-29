@@ -13,7 +13,7 @@ lualib.luaL_openlibs(state);
 let checked = 0;
 async function walk(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'dist'].includes(entry.name)) continue;
+    if (['node_modules', '.git', 'dist', '.tmp', '__pycache__'].includes(entry.name)) continue;
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) { await walk(filename); continue; }
     const source = await readFile(filename, 'utf8');

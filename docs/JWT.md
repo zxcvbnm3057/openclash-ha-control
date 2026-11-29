@@ -6,24 +6,23 @@ The HA integration generates an RSA signing key pair. HA keeps its private key i
 
 ## Setup order
 
-1. Upgrade the Bridge using the existing deployment script. Old fixed-token configurations migrate to `none`, permitting unauthenticated queries and control until JWT is enabled. Existing JWT configurations remain unchanged.
-2. Copy `custom_components/openclash_ha_control` into HA's `/config/custom_components/`, restart HA, and add **OpenClash HA Control** under Devices & services. Enter the Bridge base URL, for example `http://192.168.137.1:8088/cgi-bin/api/api`.
-   HA always requests the full `/quota/all` collection. The optional subscription ID must match exactly. Blank selects only when exactly one record exists; otherwise quota is unavailable and a log message requests selection. Change the ID after setup in integration options. Options also allow treating zero total as unlimited when the provider explicitly defines that policy. All calculations and selection happen in HA; LuCI has no subscription settings.
-3. In the public-key step, copy the displayed entire PEM into a file on your computer. Copy that public file to the router using your existing SSH channel. Public keys are not secret; never copy the HA private key.
-4. On the router install `openssl-util` if the OpenSSL command is absent, then run `sh /path/to/unpacked/router/enable-jwt.sh /path/to/copied-public.pem`. This validates the RSA public key, backs up private configuration, selects JWT-only authentication and restarts only the Bridge.
+1. Install or upgrade the [router IPK](IPK.md). Old fixed-token configurations migrate to `none`, permitting unauthenticated queries and control until JWT is enabled. Existing JWT configurations remain unchanged.
+2. Install the integration [through HACS or the HA archive](HA_INSTALLATION.md), restart HA, and add **OpenClash HA Control** under Devices & services. Enter the Bridge base URL, for example `http://192.168.1.1:8088/cgi-bin/api/api`.
+   HA always requests the full `/quota/all` collection. After setup, configure `main_group` and JSON `plan_mapping` in integration options so usage follows the actual main Selector selection. Unmapped or ambiguous current nodes have unavailable quota. Options also allow treating zero total as unlimited when the provider explicitly defines that policy. All calculations and mapping happen in HA; LuCI has no subscription settings.
+3. In the public-key step, copy the entire displayed PEM. Public keys are not secret; never copy the HA private key.
+4. In LuCI **Services > OpenClash HA Bridge**, paste the public PEM, enable JWT and save. Stop/start only Bridge using the page controls. The IPK supplies the OpenSSL dependency and LuCI validates the key before saving. Disabling JWT preserves the installed key for later re-enabling.
 5. Return to HA and complete the confirmation step. HA verifies connectivity using freshly signed JWTs. Legacy static credentials are rejected once JWT mode is selected.
 
-Before using integration entities, disable the no-auth REST package's entities and scripts to avoid duplicate IDs and unauthenticated requests. The JWT integration replaces Bridge transport and entities; Clash Controller still owns node/mode management. Use the integration's script wrappers for the control card, and configure its `service_state_entity` so starting/stopping remains visible across browsers. Preserve any old alert helpers until migrating their references.
+Before using integration entities, disable the no-auth REST package's entities and scripts to avoid duplicate IDs and unauthenticated requests. This integration owns Bridge transport, quota entities, node selection, mode and delay services. The control card calls integration services directly; configure its `service_state_entity` so starting/stopping remains visible across browsers. Preserve any old alert helpers until migrating their references.
 
-Copy `homeassistant/packages/openclash-jwt.yaml` as the replacement control wrappers. A single configured integration is selected automatically; for multiple router entries specify the intended `entry_id` in each wrapper. Card example:
+A sole loaded integration is selected automatically; for multiple router entries specify the intended `entry_id` in the card configuration. Card example:
 
 ```yaml
 type: custom:openclash-control-card
 running_entity: binary_sensor.openclash_ha_running
 api_entity: binary_sensor.openclash_ha_api
 service_state_entity: sensor.openclash_ha_service_state
-start_script: script.openclash_start
-stop_script: script.openclash_stop
+# entry_id: required only when more than one OpenClash integration is loaded
 quota_entities:
   Used: sensor.openclash_ha_quota_used
   Remaining: sensor.openclash_ha_quota_remaining
