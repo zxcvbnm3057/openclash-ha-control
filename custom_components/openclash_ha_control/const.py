@@ -1,7 +1,7 @@
 """OpenClash Bridge constants."""
 
 DOMAIN = "openclash_ha_control"
-VERSION = "0.4.3"
+VERSION = "0.4.4"
 CONF_URL = "url"
 CONF_KEY_REF = "key_ref"
 CONF_AUTH_MODE = "auth_mode"

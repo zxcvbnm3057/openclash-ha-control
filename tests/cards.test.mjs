@@ -192,10 +192,14 @@ test('measurement renders preserve node order and list scroll position', () => {
     card.snapshot = { proxies: {}, provider_nodes: {} };
     card.render = ProxyNodeCard.prototype.render;
     card.render();
-    card.shadowRoot.querySelector('.nodes').scrollTop = 240;
+    const originalGrid = card.shadowRoot.querySelector('.nodes');
+    const originalRow = originalGrid.children[1];
+    originalGrid.scrollTop = 240;
     card.batch.results.set('B', { status: 'success', delay: 20 });
     card.render();
     const grid = card.shadowRoot.querySelector('.nodes');
+    assert.equal(grid, originalGrid);
+    assert.equal(grid.children[1], originalRow);
     assert.equal(grid.scrollTop, 240);
     assert.deepEqual(grid.children.map(row => row.children[0].textContent), ['A', 'B']);
     assert.equal(grid.children[1].children[1].attributes.class, 'latency-good');

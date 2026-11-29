@@ -1,4 +1,4 @@
-# Home Assistant installation (0.4.3)
+# Home Assistant installation (0.4.4)
 
 Install router Bridge 0.3.0-2 using the [IPK guide](IPK.md). In HACS custom repositories, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**, download and restart HA. Alternatively, extract `dist/openclash-ha-control-ha-0.4.3.tar.gz` into HA's configuration directory and restart HA.
 
@@ -76,7 +76,7 @@ tap_action: &openclash_popup
 icon_tap_action: *openclash_popup
 ```
 
-The popup keeps the node list expanded. The top row has two equal six-column sections: Remaining percent and remaining/total quota (GiB, two decimals). The amount entities default to `sensor.openclash_ha_quota_remaining` and `sensor.openclash_ha_quota_total`; override `remaining_entity` and `total_entity` for renamed entities. Providers are node collections, including Mihomo-generated collections such as `default`. The dropdown changes only the group/provider view, limited to members selectable in the configured main group. Selecting a node changes routing and confirms readback; quota then follows observed routing. No current-subscription row, mode dropdown, separate subscription selector or history graph is displayed.
+The popup keeps the node list expanded. Its parent grid has two equal six-column sections: the native Remaining percent tile and a Mushroom remaining/total card. The node card itself contains no quota header. Install Mushroom for the amount card. Providers are node collections, including Mihomo-generated collections such as `default`. The dropdown changes only the group/provider view, limited to members selectable in the configured main group. Selecting a node changes routing and confirms readback; quota then follows observed routing. No current-subscription row, mode dropdown, separate subscription selector or history graph is displayed.
 
 Node data and existing latency history are cached by HA's regular backend polling. Opening a popup makes no router request and starts no automatic tests. Click **测速** to test visible members with at most four concurrent requests. Missing measurements show 未测速; zero/failed latency is never displayed as a successful measurement. Cache unavailability disables node selection. The service-state sensor exposes `nodes_available`, `proxies`, `provider_nodes`, `attribution_error` and subscription source names/IDs; no controller credentials belong in dashboard YAML.
 

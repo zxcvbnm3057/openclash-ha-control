@@ -1,6 +1,6 @@
 # Current architecture
 
-Authoritative baseline: Home Assistant integration **0.4.3**, router IPK **0.3.0-2**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
+Authoritative baseline: Home Assistant integration **0.4.4**, router IPK **0.3.0-2**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
 
 ## Responsibilities
 

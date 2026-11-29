@@ -210,46 +210,58 @@ export class ProxyNodeCard extends HTMLElementBase {
   }
   render() {
     if (!this.config || !this.shadowRoot) return;
-    const root = this.shadowRoot;
-    const scrollTop = root.querySelector?.('.nodes')?.scrollTop || 0;
-    root.replaceChildren(element('style', cardStyle));
-    const card = element('ha-card'); root.append(card);
-    const state = this._hass?.states?.[this.config.status_entity];
-    const percent = this._hass?.states?.[this.config.remaining_percent_entity];
-    const number = available(percent) && String(percent.state).trim() !== '' ? Number(percent.state) : NaN;
-    const header = element('div', undefined, { class: 'quota-grid' }); card.append(header);
-    const quota = element('div'); header.append(quota);
-    quota.append(element('span', 'Remaining percent', { class: 'muted' }));
-    quota.append(element('h2', Number.isFinite(number) ? `${number.toFixed(2)}%` : '不可用'));
-    const amounts = element('div'); header.append(amounts);
-    amounts.append(element('span', '剩余 / 总量', { class: 'muted' }));
-    amounts.append(element('h2', `${quotaGiB(this._hass?.states?.[this.config.remaining_entity])} / ${quotaGiB(this._hass?.states?.[this.config.total_entity])}`));
-    const toolbar = element('div', undefined, { class: 'popup-header' }); card.append(toolbar);
-    const filter = element('select', undefined, { 'aria-label': '节点视图' });
-    filter.append(element('option', `全部节点 · ${this.config.group_name}`, {value:''}));
-    for (const view of this.views()) filter.append(element('option', view.name, {value:view.key}));
+    if (!this.ui) {
+      const card = element('ha-card');
+      const toolbar = element('div', undefined, { class: 'popup-header' });
+      const filter = element('select', undefined, { 'aria-label': '节点视图' });
+      filter.addEventListener('change', () => { this.view = filter.value; this.epoch++; this.batch.invalidate(); this.loading = false; this.render(); });
+      const test = button('测速', () => this.refresh(true));
+      toolbar.append(filter, test);
+      const current = element('p', '', { class: 'muted' });
+      const message = element('p', '', { role: 'status' });
+      const nodes = element('div', undefined, { class: 'nodes node-grid' });
+      card.append(toolbar, current, message, nodes);
+      this.shadowRoot.replaceChildren(element('style', cardStyle), card);
+      this.ui = { filter, test, current, message, nodes, rows: new Map() };
+    }
+    const { filter, test, current, message, nodes, rows } = this.ui;
+    const views = [{ key: '', name: `全部节点 · ${this.config.group_name}` }, ...this.views()];
+    const viewKey = JSON.stringify(views.map(view => [view.key, view.name]));
+    if (this.ui.viewKey !== viewKey) {
+      filter.replaceChildren(...views.map(view => element('option', view.name, { value: view.key })));
+      this.ui.viewKey = viewKey;
+    }
     filter.value = this.view || ''; filter.disabled = this.busy;
-    filter.addEventListener('change', () => { this.view = filter.value; this.epoch++; this.batch.invalidate(); this.loading = false; this.render(); }); toolbar.append(filter);
-    toolbar.append(button(this.batch.pending ? '测速中…' : '测速', () => this.refresh(true), this.loading || !!this.batch.pending || this.busy || !this.detail));
-    card.append(element('p', `当前节点：${this.detail?.current || '节点缓存不可用'}`, {class:'muted'}));
-    if (this.error) card.append(element('p', this.error, { class: 'error', role: 'alert' }));
-    if (this.detail && !this.detail.writable) card.append(element('p', `${this.detail.type}: read-only. Individual member tests do not pin a node.`));
-    if (this.busy) card.append(element('p', 'Applying selection and checking API…', { role: 'status' }));
-    const nodes = element('div', undefined, { class: 'nodes node-grid' }); card.append(nodes);
-    for (const name of this.visibleMembers()) {
+    test.textContent = this.batch.pending ? '测速中…' : '测速';
+    test.disabled = this.loading || !!this.batch.pending || this.busy || !this.detail;
+    current.textContent = `当前节点：${this.detail?.current || '节点缓存不可用'}`;
+    message.textContent = this.error || (this.busy ? '正在切换节点，请稍候…' : this.detail && !this.detail.writable ? '自动分组仅供查看，不能手动切换。' : '');
+    message.className = this.error ? 'error' : 'muted';
+    message.hidden = !message.textContent;
+    const members = this.visibleMembers();
+    const memberKey = JSON.stringify(members);
+    if (this.ui.memberKey !== memberKey) {
+      const next = new Map();
+      for (const name of members) next.set(name, rows.get(name) || button('', () => this.choose(name)));
+      nodes.replaceChildren(...next.values());
+      this.ui.rows = next;
+      this.ui.memberKey = memberKey;
+    }
+    for (const name of members) {
       const history = this.snapshot?.proxies?.[name]?.history;
       const cached = Array.isArray(history) ? history.at(-1)?.delay : null;
       const result = this.batch.results.get(name);
       const label = result?.status === 'success' ? `${result.delay} ms` : result ? ({ pending: '测速中…', timeout: '超时', error: '不可用' }[result.status]) : typeof cached === 'number' && Number.isFinite(cached) && cached > 0 ? `${cached} ms` : '未测速';
-      const row = button('', () => this.choose(name), this.busy || !this.detail.writable || !this.snapshot || !this.selectionConfig());
+      const row = this.ui.rows.get(name);
+      row.disabled = this.busy || !this.detail.writable || !this.snapshot || !this.selectionConfig();
       const delay = result?.status === 'success' ? result.delay : result ? null : cached;
-      row.append(element('span', name), element('small', label, { class: latencyColor(result?.status, delay) }));
+      if (!row.children.length) row.append(element('span', name), element('small'));
+      row.children[1].textContent = label;
+      row.children[1].setAttribute('class', latencyColor(result?.status, delay));
       row.className = `row${name === this.detail.current ? ' selected' : ''}`;
       row.setAttribute('aria-pressed', String(name === this.detail.current));
       if (result?.measuredAt) row.title = `${new Date(result.measuredAt).toLocaleString()}${result.error ? `: ${result.error}` : ''}`;
-      nodes.append(row);
     }
-    nodes.scrollTop = scrollTop;
   }
 }
 
