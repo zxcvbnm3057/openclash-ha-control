@@ -27,9 +27,9 @@ async def async_setup_frontend(hass):
         if resources is None or not hasattr(resources, "async_create_item"):
             raise ValueError("Manual Lovelace resources required")
         await resources.async_get_info()
-        for card in ("openclash-control-card", "proxy-node-card"):
+        for card in ("proxy-node-card",):
             url = f"{URL}/{card}.js?v={VERSION}"
             if not any(item.get("url") == url for item in resources.async_items()):
                 await resources.async_create_item({"res_type": "module", "url": url})
     except Exception:
-        _LOGGER.warning("Add module resources %s/openclash-control-card.js?v=%s and %s/proxy-node-card.js?v=%s in Lovelace", URL, VERSION, URL, VERSION)
+        _LOGGER.warning("Add module resource %s/proxy-node-card.js?v=%s in Lovelace", URL, VERSION)

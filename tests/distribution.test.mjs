@@ -26,7 +26,6 @@ test('router executable text uses Unix line endings and valid interpreter declar
 test('documented card resources and acceptance tools exist in the distribution', async () => {
   for (const relative of [
     'custom_components/openclash_ha_control/frontend/proxy-node-card.js',
-    'custom_components/openclash_ha_control/frontend/openclash-control-card.js',
     'custom_components/openclash_ha_control/frontend/card-common.js',
     'scripts/test-bridge-api.mjs',
     'scripts/test-router-control.mjs',

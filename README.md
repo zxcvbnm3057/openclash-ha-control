@@ -1,14 +1,14 @@
 # OpenClash HA Control
 
-Home Assistant integration **0.4.1**, router Bridge/LuCI IPK **0.3.0-2**, and two bundled dashboard cards. Bridge adapts OpenClash and Mihomo; HA owns service control, subscription quota, node selectors, mode and bounded latency tests. Browsers communicate only with HA. No separate node integration is required.
+Home Assistant integration **0.4.2**, router Bridge/LuCI IPK **0.3.0-2**, and a bundled node dashboard card. Bridge adapts OpenClash and Mihomo; HA owns service control, subscription quota, node selectors, mode and bounded latency tests. Browsers communicate only with HA. No separate node integration is required.
 
 ## Install
 
 1. Install the [router IPK](docs/IPK.md), configure its LAN listener and choose `none` or `jwt`. Restart Bridge to apply settings. No-auth permits control without credentials; restrict access to a trusted LAN. HTTP + JWT authenticates but does not encrypt traffic.
 2. In HACS **Custom repositories**, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**. Download **OpenClash HA Control**, restart HA, then add it under **Settings > Devices & services**. See [HA installation](docs/HA_INSTALLATION.md) for configuration and manual archive installation.
-3. HACS includes both cards inside the integration. Storage dashboards register resources automatically; YAML dashboards use the module URLs in the guide. The control card calls integration start/stop services directly. Router installation remains separate.
 
 ## Dashboard alerts (Mushroom)
+
 
 在仪表盘添加“手动”卡片，粘贴以下完整 YAML。需要安装 Mushroom，并使用支持数值条件 `value_template` 的 HA 前端（如条件编辑器中显示“值模板”的版本）。直接使用现有传感器，无需辅助实体、自动化或修改 `configuration.yaml`。替换为实际实体 ID，包括模板内的引用。
 

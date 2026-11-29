@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from custom_components.openclash_ha_control.sensor import OpenClashSensor
+from custom_components.openclash_ha_control.switch import OpenClashSwitch
 from custom_components.openclash_ha_control.api import (
     BridgeAuthError, BridgeClient, BridgeError, normalize_url,
 )
@@ -29,6 +30,20 @@ from custom_components.openclash_ha_control.plans import active_plan
 
 
 class QuotaSensorTests(unittest.TestCase):
+    def test_switch_disables_during_local_and_external_transitions(self):
+        coordinator = MagicMock()
+        coordinator.entry.entry_id = 'entry'
+        coordinator.last_update_success = True
+        coordinator.data = {'status': {'openclash_running': True}}
+        switch = OpenClashSwitch(coordinator, 'openclash', 'OpenClash')
+        for state in ('starting', 'stopping'):
+            coordinator.service_state = state
+            self.assertFalse(switch.available)
+            self.assertEqual(switch.icon, 'mdi:progress-clock')
+        coordinator.service_state = 'running'
+        self.assertTrue(switch.available)
+        self.assertTrue(switch.is_on)
+
     def test_display_defaults_preserve_native_values_and_timestamp_behavior(self):
         coordinator = MagicMock()
         coordinator.entry.entry_id = 'entry'

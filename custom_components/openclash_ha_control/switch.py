@@ -13,7 +13,8 @@ class OpenClashSwitch(OpenClashEntity, SwitchEntity):
 
     @property
     def available(self):
-        return super().available and isinstance(self.status.get("openclash_running"), bool)
+        return (super().available and isinstance(self.status.get("openclash_running"), bool)
+                and self.coordinator.service_state not in ("starting", "stopping"))
 
     @property
     def is_on(self):
@@ -21,6 +22,8 @@ class OpenClashSwitch(OpenClashEntity, SwitchEntity):
 
     @property
     def icon(self):
+        if self.coordinator.service_state in ("starting", "stopping"):
+            return "mdi:progress-clock"
         return "mdi:lan-connect" if self.is_on else "mdi:lan-disconnect"
 
     async def async_turn_on(self, **kwargs):

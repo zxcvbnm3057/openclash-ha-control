@@ -13,12 +13,10 @@ The HA integration generates an RSA signing key pair. HA keeps its private key i
 4. In LuCI **Services > OpenClash HA Bridge**, paste the public PEM, enable JWT and save. Stop/start only Bridge using the page controls. The IPK supplies the OpenSSL dependency and LuCI validates the key before saving. Disabling JWT preserves the installed key for later re-enabling.
 5. Return to HA and complete the confirmation step. HA verifies connectivity using freshly signed JWTs. Legacy static credentials are rejected once JWT mode is selected.
 
-The control card calls integration services directly; configure its `service_state_entity` so starting/stopping remains visible across browsers.
 
 A sole loaded integration is selected automatically; for multiple router entries specify the intended `entry_id` in the card configuration. Card example:
 
 ```yaml
-type: custom:openclash-control-card
 running_entity: binary_sensor.openclash_ha_running
 api_entity: binary_sensor.openclash_ha_api
 service_state_entity: sensor.openclash_ha_service_state

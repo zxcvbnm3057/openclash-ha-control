@@ -89,7 +89,7 @@ test('HA install archive includes integration, cards and guide without YAML pack
   assert.equal(listing.status, 0, listing.stderr);
   const files = listing.stdout.replaceAll('\\', '/').split(/\r?\n/);
   for (const file of ['custom_components/openclash_ha_control/config_flow.py', 'custom_components/openclash_ha_control/frontend/card-common.js',
-    'custom_components/openclash_ha_control/frontend/openclash-control-card.js', 'custom_components/openclash_ha_control/frontend/proxy-node-card.js',
+    'custom_components/openclash_ha_control/frontend/proxy-node-card.js',
     'HA_INSTALLATION.md']) assert.ok(files.includes(file), file);
   assert.ok(files.every(file => !file || /^(custom_components\/|HA_INSTALLATION\.md$)/.test(file)));
   assert.ok(files.every(file => !/^packages\//.test(file)));

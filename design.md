@@ -1,13 +1,13 @@
 # Current architecture
 
-Authoritative baseline: Home Assistant integration **0.4.1**, router IPK **0.3.0-1**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
+Authoritative baseline: Home Assistant integration **0.4.2**, router IPK **0.3.0-2**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
 
 ## Responsibilities
 
 - **Router Bridge** adapts OpenClash: persistent start/stop intent, observed runtime state, asynchronous operations, live controller probes and raw subscription collection. LuCI configures only the Bridge listener and authentication, and controls only the Bridge service.
 - **Home Assistant integration** owns transport, operation polling, entities, automatic subscription attribution and quota calculations. HACS installs only `custom_components/openclash_ha_control`.
 - **Nodes** use fixed Bridge routes for proxy reads, Selector writes, mode and single-node delay. Each request reads current OpenClash controller credentials on the router. HA creates group selects, mode select and current-member/latency sensors, and caps concurrent delay calls at four. Node polling errors preserve service status and make active quota unavailable.
-- **Dashboard** has two cards plus `card-common.js`, canonically shipped in the integration's `frontend` directory and installed by HACS. Cards call `openclash_ha_control` services with optional `entry_id` (required with multiple entries). Control buttons wait for service completion and fresh runtime readback; local work and backend starting/stopping states disable both controls. Static paths use HA's `async_register_static_paths`; Lovelace storage resources are registered when available, with manual module URLs otherwise.
+- **Dashboard** uses native switch/quota tiles and a node card with `card-common.js`, shipped in the integration's `frontend` directory. Browser Mod can display the node card as a popup. Node metadata comes from the backend-polled service-state sensor; view filtering does not change routing. Node commands confirm readback. The native switch is unavailable during starting/stopping. Static paths use HA's `async_register_static_paths`; the node resource is registered when available, with a manual module URL otherwise.
 
 ## Authentication
 

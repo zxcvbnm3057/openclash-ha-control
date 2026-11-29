@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TimeoutError, apiGet, responseService, withTimeout } from '../custom_components/openclash_ha_control/frontend/card-common.js';
 import { LatencyBatch, ProxyNodeCard, groupDetail, latencyResult, nodeDetail, proxyConfig, selectAndConfirm, sortedMembers } from '../custom_components/openclash_ha_control/frontend/proxy-node-card.js';
-import { OpenClashControlCard, confirmRunning, controlConfig, controlStatus, formatQuota, historySegments, runControl } from '../custom_components/openclash_ha_control/frontend/openclash-control-card.js';
 
 const proxy = { entity: 'select.proxy', group_name: 'HK / 节点?#', entry_id: 'entry', mode_entity: 'select.mode', request_timeout: 1000 };
-const control = { running_entity: 'binary_sensor.running', api_entity: 'binary_sensor.api', operation_timeout: 1000 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 test('node tiles always use all main Selector members regardless of legacy plan configuration', async () => {
@@ -29,83 +27,17 @@ test('node tiles always use all main Selector members regardless of legacy plan 
   assert.equal(detail.current, 'B1');
 });
 
-test('remaining percent expands main node tiles without a subscription chooser', async () => {
-  const original = globalThis.document;
-  globalThis.document = { createElement: tag => ({
-    tag, children: [], attributes: {}, listeners: {}, textContent: '',
-    append(...nodes) { this.children.push(...nodes); },
-    replaceChildren(...nodes) { this.children = nodes; },
-    get firstChild() { return this.children[0]; },
-    setAttribute(key, value) { this.attributes[key] = value; },
-    addEventListener(key, listener) { this.listeners[key] = listener; },
-  }) };
-  try {
-    const calls = [];
-    const card = Object.assign(Object.create(ProxyNodeCard.prototype), {
-      config: { ...proxy, remaining_percent_entity: 'sensor.percent', subscription_entity: 'select.plan' },
-      expanded: false, epoch: 0, batch: new LatencyBatch(), shadowRoot: document.createElement('shadow'),
-      detail: groupDetail({ type: 'Selector', now: 'A', all: ['A', 'B'] }),
-      refresh: async () => {}, _hass: { states: {
-        'sensor.percent': { state: '52.125' }, 'select.proxy': { state: 'A' },
-        'select.plan': { state: 'plan-id', attributes: { options: ['plan-id'], subscriptions: [{ id: 'plan-id', name: 'Monthly' }] } },
-      }, callService: async (...args) => calls.push(args) },
-    });
-    card.render();
-    let content = card.shadowRoot.children[1];
-    assert.match(content.firstChild.textContent, /Remaining percent: 52.13 %/);
-    await content.firstChild.listeners.click();
-    content = card.shadowRoot.children[1];
-    const dropdown = content.children.find(node => node.attributes['aria-label'] === 'Subscription plan');
-    assert.equal(dropdown, undefined);
-    const grid = content.children.find(node => node.attributes.class === 'nodes node-grid');
-    assert.equal(grid.children.length, 2);
-    assert.equal(grid.children[0].className, 'row selected');
-    assert.ok(content.children.some(node => /Retest/.test(node.textContent)));
-    assert.deepEqual(calls, []);
-  } finally { if (original === undefined) delete globalThis.document; else globalThis.document = original; }
-});
 
-test('quota formatting converts HA size units once and defaults to two decimals', () => {
-  const state = (value, unit) => ({ state: value, attributes: { unit_of_measurement: unit } });
-  for (const [value, unit] of [['1610612736', 'B'], ['1536', 'MiB'], ['1.5', 'GiB'], ['1.610612736', 'GB']]) {
-    assert.equal(formatQuota(state(value, unit)), '1.50 GiB');
-  }
-  assert.equal(formatQuota(state('0', 'B')), '0.00 GiB');
-  assert.equal(formatQuota(state('97', '%')), '97.00 %');
-  assert.equal(formatQuota(state('12.3456', '%')), '12.35 %');
-  assert.equal(formatQuota(state('1610612736', 'B'), 3), '1.500 GiB');
-  assert.equal(formatQuota(state('97', '%'), 0), '97 %');
-  assert.equal(formatQuota(state('2026-11-29T00:00:00+00:00')), '2026-11-29T00:00:00+00:00');
-  assert.equal(formatQuota(state('10', 'days')), '10 days');
-  for (const value of ['', ' ', 'unknown', 'unavailable', 'NaN', 'Infinity', '-1']) {
-    assert.equal(formatQuota(state(value, 'B')), 'Unavailable');
-  }
-  assert.equal(formatQuota(undefined), 'Unavailable');
-  assert.equal(controlConfig(control).quota_precision, 2);
-  assert.equal(controlConfig({ ...control, quota_precision: 0 }).quota_precision, 0);
-  for (const quota_precision of [-1, 7, 1.5, NaN]) {
-    assert.throws(() => controlConfig({ ...control, quota_precision }), /quota_precision/);
-  }
-});
 
 test('configuration rejects missing/wrong entities and unsafe or invalid options', () => {
   assert.throws(() => proxyConfig({}), /entity/);
   assert.throws(() => proxyConfig({ ...proxy, group_name: '' }), /group_name/);
+  assert.throws(() => proxyConfig({ ...proxy, expanded: 'true' }), /expanded/);
   assert.throws(() => proxyConfig({ ...proxy, test_url: 'javascript:alert(1)' }), /HTTP/);
   assert.throws(() => proxyConfig({ ...proxy, timeout: 0 }), /timeout/);
   assert.throws(() => proxyConfig({ ...proxy, request_timeout: 100 }), /request_timeout/);
   assert.equal(proxyConfig({ ...proxy, request_timeout: undefined }).timeout, 5000);
-  for (const entry_id of [null, '', ' ', 42, {}]) {
-    assert.throws(() => controlConfig({ ...control, entry_id }), /entry_id/);
-  }
-  assert.equal(controlConfig({ ...control, entry_id: 'entry' }).entry_id, 'entry');
-  assert.throws(() => controlConfig({ ...control, history_hours: 0 }), /history_hours/);
-  assert.throws(() => controlConfig({ ...control, quota_entities: [] }), /quota_entities/);
-  assert.equal(controlConfig(control).history_hours, 24);
-  for (const service_state_entity of [null, '', 'binary_sensor.service', 42]) {
-    assert.throws(() => controlConfig({ ...control, service_state_entity }), /service_state_entity/);
-  }
-  assert.equal(controlConfig({ ...control, service_state_entity: 'sensor.service' }).service_state_entity, 'sensor.service');
+
 });
 
 test('HA response service uses authenticated websocket response envelope and exact API fields', async () => {
@@ -203,137 +135,12 @@ test('node and mode switching read actual API state after select service, reject
   await assert.rejects(selectAndConfirm(hass, proxy, 'Rule', true), /readback/);
 });
 
-test('unknown status stays unknown; zero connections is valid and does not imply health', () => {
-  const backend = { serviceState: null, transitioning: false, operationId: null };
-  assert.deepEqual(controlStatus({ states: {} }, control), { running: null, api: null, connections: null, ...backend });
-  const states = { 'binary_sensor.running': { state: 'off' }, 'binary_sensor.api': { state: 'on' }, 'sensor.connections': { state: '0' } };
-  assert.deepEqual(controlStatus({ states }, { ...control, connections_entity: 'sensor.connections' }), { running: 0, api: 1, connections: 0, ...backend });
-  states['binary_sensor.running'].state = 'unavailable'; states['sensor.connections'].state = 'unknown';
-  assert.deepEqual(controlStatus({ states }, { ...control, connections_entity: 'sensor.connections' }), { running: null, api: 1, connections: null, ...backend });
-});
 
-test('backend service state handles missing, null, unavailable and invalid values without inventing transitions', () => {
-  const config = { ...control, service_state_entity: 'sensor.service' };
-  assert.equal(controlStatus(null, config).serviceState, null);
-  for (const state of [undefined, null, '', 'unavailable', 'invalid', 'unknown', 'error', 'running', 'stopped']) {
-    const status = controlStatus({ states: { 'sensor.service': { state, attributes: { operation_id: null } } } }, config);
-    assert.equal(status.transitioning, false);
-    assert.equal(status.serviceState, ['unknown', 'error', 'running', 'stopped'].includes(state) ? state : null);
-    assert.equal(status.operationId, null);
-  }
-});
 
-test('HA updates show external transitions and disable both controls regardless of binary runtime', async () => {
-  const originalDocument = globalThis.document;
-  globalThis.document = { createElement: tag => ({
-    tag, children: [], attributes: {}, textContent: '',
-    append(...nodes) { this.children.push(...nodes); },
-    replaceChildren(...nodes) { this.children = nodes; },
-    setAttribute(key, value) { this.attributes[key] = value; },
-    addEventListener() {},
-  }) };
-  try {
-    let calls = 0;
-    const card = Object.assign(Object.create(OpenClashControlCard.prototype), {
-      config: { ...control, service_state_entity: 'sensor.service' }, expanded: true, busy: false,
-      shadowRoot: document.createElement('shadow'), renderHistory() {},
-    });
-    const states = {};
-    for (const state of ['starting', 'stopping']) {
-      for (const runtime of ['on', 'off', 'unavailable']) {
-        states[control.running_entity] = { state: runtime };
-        states['sensor.service'] = { state, attributes: { operation_id: 'external-123' } };
-        card.hass = { states, callService: async () => { calls++; } };
-        const nodes = card.shadowRoot.children[1].children;
-        assert.ok(nodes.some(node => node.textContent === `Service: ${state === 'starting' ? 'Starting' : 'Stopping'}` && node.attributes.role === 'status'));
-        assert.ok(nodes.some(node => node.textContent === 'Operation: external-123'));
-        const controls = nodes.filter(node => ['Start OpenClash', 'Stop OpenClash'].includes(node.textContent));
-        assert.equal(controls.length, 2);
-        assert.ok(controls.every(node => node.disabled));
-        await card.operate(true); await card.operate(false);
-        assert.equal(calls, 0);
-      }
-    }
-    states['sensor.service'] = { state: 'stopped' };
-    states[control.running_entity] = { state: 'off' };
-    card.hass = { states };
-    let nodes = card.shadowRoot.children[1].children;
-    assert.equal(nodes.find(node => node.textContent === 'Start OpenClash').disabled, false);
-    card.expanded = false;
-    states['sensor.service'] = { state: 'starting' };
-    card.hass = { states };
-    assert.ok(card.shadowRoot.children[1].children.some(node => node.textContent === 'Service: Starting'));
-    card.config = control;
-    card.hass = { states };
-    nodes = card.shadowRoot.children[1].children;
-    assert.ok(nodes.some(node => node.textContent === 'Service: Stopped'));
-  } finally {
-    if (originalDocument === undefined) delete globalThis.document;
-    else globalThis.document = originalDocument;
-  }
-});
 
-test('Recorder timeline retains unknown gaps, initial state and bounded timestamps', () => {
-  const row = (time, state) => ({ entity_id: control.running_entity, last_changed: new Date(time).toISOString(), state });
-  const result = historySegments([[row(0, 'on'), row(200, 'unavailable'), row(400, 'off'), row(900, 'on')]], control.running_entity, 100, 800);
-  assert.deepEqual(result, [{ start: 100, end: 200, value: 1 }, { start: 200, end: 400, value: null }, { start: 400, end: 800, value: 0 }]);
-  assert.deepEqual(historySegments([], control.running_entity, 100, 800), [{ start: 100, end: 800, value: null }]);
-  assert.deepEqual(historySegments([[row(300, 'off')]], control.running_entity, 100, 800), [{ start: 100, end: 300, value: null }, { start: 300, end: 800, value: 0 }]);
-  assert.throws(() => historySegments({}, control.running_entity, 100, 800), /Invalid history/);
-});
 
-test('control calls integration services directly, waits for completion and confirms fresh HA state', async () => {
-  const calls = [];
-  const gate = deferred();
-  let readback = 'on';
-  const hass = {
-    callService: async (...args) => { calls.push(args); if (args[0] === 'openclash_ha_control') await gate.promise; },
-    callApi: async (...args) => { calls.push(args); return { state: readback }; },
-  };
-  const pending = runControl(hass, control, true);
-  assert.deepEqual(calls, [['openclash_ha_control', 'start', {}]]);
-  gate.resolve(); await pending;
-  assert.deepEqual(calls, [['openclash_ha_control', 'start', {}], ['homeassistant', 'update_entity', { entity_id: [control.running_entity, control.api_entity] }], ['GET', 'states/binary_sensor.running']]);
-  calls.length = 0; readback = 'off';
-  await runControl(hass, { ...control, entry_id: 'router-two' }, false);
-  assert.deepEqual(calls[0], ['openclash_ha_control', 'stop', { entry_id: 'router-two' }]);
-  readback = 'unavailable';
-  await assert.rejects(confirmRunning(hass, control.running_entity, false, 10, 1), /does not confirm/);
-  await assert.rejects(runControl({ callService: async () => { throw new Error('Service failed'); } }, control, true), /Service failed/);
-  await assert.rejects(runControl({ callService: async () => {} }, control, true), /cannot be confirmed/);
-});
 
-test('control local busy state prevents duplicate calls without auxiliary entities', async () => {
-  const gate = deferred(); let calls = 0;
-  const card = Object.assign(Object.create(OpenClashControlCard.prototype), {
-    config: control, busy: false, render() {},
-    _hass: {
-      states: {},
-      callService: async () => { calls++; await gate.promise; },
-      callApi: async () => ({ state: 'on' }),
-    },
-  });
-  const pending = card.operate(true);
-  assert.equal(card.busy, true);
-  await card.operate(true); await card.operate(false);
-  assert.equal(calls, 1);
-  gate.resolve(); await pending;
-  assert.equal(card.busy, false);
-  assert.equal(card.error, '');
-  assert.match(card.message, /confirmed/);
-});
 
-test('control confirmation tolerates template propagation and transient API errors', async () => {
-  let calls = 0;
-  const hass = { callApi: async () => {
-    calls++;
-    if (calls === 1) throw new Error('Transient failure');
-    return { state: calls < 3 ? 'off' : 'on' };
-  } };
-  assert.equal((await confirmRunning(hass, control.running_entity, true, 1000, 1)).state, 'on');
-  assert.equal(calls, 3);
-  assert.equal(controlConfig({ ...control, operation_timeout: undefined }).operation_timeout, 210000);
-});
 
 function proxyHarness(hass) {
   return Object.assign(Object.create(ProxyNodeCard.prototype), {
@@ -359,11 +166,38 @@ test('card refuses writes when API preflight discovers an automatic group', asyn
 test('closing during group detail load prevents stale rendering and latency requests', async () => {
   const gate = deferred(); let calls = 0;
   const card = proxyHarness({ callWS: async () => { calls++; return gate.promise; } });
+  card.detail = null;
   const pending = card.refresh();
   card.expanded = false; card.epoch++; card.batch.invalidate();
   gate.resolve({ response: { response: { type: 'Selector', all: ['old'], now: 'old' } } });
   await pending;
   assert.equal(card.detail, null); assert.equal(calls, 1); assert.equal(card.batch.results.size, 0);
+});
+
+test('cached node snapshots render immediately and view filtering never writes routes', () => {
+  let calls = 0;
+  const card = proxyHarness({ states: {
+    'sensor.status': { state: 'running', attributes: { nodes_available: true,
+      proxies: { Main: { type: 'Selector', all: ['A', 'B'], now: 'B' },
+        Region: { type: 'Selector', all: ['A', 'Outside'], now: 'A' } },
+      provider_nodes: { Source: { proxies: [{ name: 'B' }, { name: 'Outside' }] } },
+    } },
+    'select.mode': { state: 'rule' },
+  }, callWS: () => { calls++; }, callService: () => { calls++; } });
+  card.config = { ...proxy, group_name: 'Main', status_entity: 'sensor.status' };
+  card.readCache();
+  assert.equal(card.detail.current, 'B');
+  assert.equal(card.actualMode, 'rule');
+  assert.deepEqual(card.visibleMembers(), ['A', 'B']);
+  card.view = 'provider:Source';
+  assert.deepEqual(card.visibleMembers(), ['B']);
+  card.view = 'group:Region';
+  assert.deepEqual(card.visibleMembers(), ['A']);
+  assert.equal(calls, 0);
+  card._hass.states['sensor.status'].attributes.nodes_available = false;
+  card.readCache();
+  assert.equal(card.detail, null);
+  assert.deepEqual(card.visibleMembers(), []);
 });
 
 test('reconfiguration prevents old selection completion from clearing new operation state', async () => {

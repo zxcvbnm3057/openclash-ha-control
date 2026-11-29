@@ -114,6 +114,9 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
                     "main_group": self.coordinator.main_group,
                     "attribution_error": self.coordinator.attribution_error,
                     "providers": list(self.coordinator.providers),
+                    "nodes_available": self.coordinator.nodes_ok,
+                    "proxies": self.coordinator.proxies if self.coordinator.nodes_ok else {},
+                    "provider_nodes": self.coordinator.providers if self.coordinator.nodes_ok else {},
                     "subscription_sources": [
                         {"id": record.get("id"), "name": record.get("name")}
                         for record in self.coordinator.quota_result.get("subscriptions", [])

@@ -78,7 +78,7 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                 self.nodes_ok = True
                 self.main_group = (self.entry.options.get("main_group", "").strip()
                                    or infer_main_group(self.proxies, self.mode))
-                if self.main_group:
+                if self.nodes_ok:
                     try:
                         provider_data = await self.client.request("/providers/proxies")
                         self.providers = provider_data.get("providers", {})

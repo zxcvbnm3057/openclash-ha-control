@@ -92,6 +92,11 @@ export const cardStyle = `
   .node-grid .row { margin-top:0; overflow-wrap:anywhere; }
   .node-grid .selected { color:var(--text-primary-color,#fff); background:var(--primary-color,#03a9f4); border-color:var(--primary-color,#03a9f4); }
   .selected { border-color:var(--primary-color); }
+  .popup-header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+  .popup-header label { display:grid; gap:6px; color:var(--secondary-text-color); font-size:14px; }
+  .popup-header select { max-width:100%; min-width:0; }
+  .node-grid .row { flex-direction:column; align-items:flex-start; gap:8px; border-radius:12px; padding:12px; }
+  .row small { font-size:12px; opacity:.8; }
   svg { width:100%; height:100px; }
 `;
 
