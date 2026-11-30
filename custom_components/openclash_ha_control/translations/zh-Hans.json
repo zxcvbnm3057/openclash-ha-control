@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "连接 OpenClash Bridge",
-        "description": "输入完整 API 地址，例如 http://192.168.1.1:8088/cgi-bin/api/api。认证方式 none（免认证）或 jwt 必须与路由器一致。可信局域网允许使用 HTTP；HTTPS 始终验证证书。启用本集成前请停用旧版 openclash.yaml 包。",
+        "description": "输入完整 API 地址，例如 http://192.168.1.1:8088/cgi-bin/api。认证方式 none（免认证）或 jwt 必须与路由器一致。可信局域网允许使用 HTTP；HTTPS 始终验证证书。启用本集成前请停用旧版 openclash.yaml 包。",
         "data": {
           "url": "Bridge API 地址",
           "auth_mode": "认证方式（none 免认证 / jwt 签名）"

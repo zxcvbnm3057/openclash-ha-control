@@ -2,7 +2,7 @@
 
 from urllib.parse import unquote, urlsplit
 
-import voluptuous as vol
+import probatio
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 
@@ -53,13 +53,13 @@ def register_services(hass):
             raise HomeAssistantError(str(err)) from None
 
     schemas = {
-        "get_latency_service": {vol.Required("node"): str, vol.Required("url"): str,
-                                vol.Required("timeout"): vol.All(int, vol.Range(min=1, max=5000))},
-        "api_call_service": {vol.Required("api_endpoint"): str,
-                             vol.Optional("api_method", default="GET"): vol.In(["GET"])},
+        "get_latency_service": {probatio.Required("node"): str, probatio.Required("url"): str,
+                                probatio.Required("timeout"): probatio.All(int, probatio.Range(min=1, max=5000))},
+        "api_call_service": {probatio.Required("api_endpoint"): str,
+                             probatio.Optional("api_method", default="GET"): probatio.In(["GET"])},
     }
     for service, fields in schemas.items():
         if not hass.services.has_service(DOMAIN, service):
             hass.services.async_register(DOMAIN, service, execute,
-                                         schema=vol.Schema({vol.Optional("entry_id"): str, **fields}),
+                                         schema=probatio.Schema({probatio.Optional("entry_id"): str, **fields}),
                                          supports_response=SupportsResponse.ONLY)

@@ -95,10 +95,10 @@ test('API routes JWT mode through verification and never authorizes legacy crede
   assert(status==want)
   if want==401 then assert(body.error.code=='unauthorized' and body.error.message=='unauthorized') end
  end
- request(config.write_token,'POST','/api/start',401)`);
- r.execute(`request(${JSON.stringify(token())},'POST','/api/start',202)
- request(${JSON.stringify(token({...claims,scope:'read'}))},'POST','/api/start',403)
- request(${JSON.stringify(token({...claims,scope:'read'}))},'GET','/api/health',200)`);
+ request(config.write_token,'POST','/start',401)`);
+ r.execute(`request(${JSON.stringify(token())},'POST','/start',202)
+ request(${JSON.stringify(token({...claims,scope:'read'}))},'POST','/start',403)
+ request(${JSON.stringify(token({...claims,scope:'read'}))},'GET','/health',200)`);
 });
 test('native OpenSSL rsa inspection and dgst verification match router command arguments',t=>{
  const probe=spawnSync('openssl',['version'],{encoding:'utf8'});

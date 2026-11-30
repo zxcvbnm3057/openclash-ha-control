@@ -93,7 +93,7 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
             valid = valid and 0 < value < 253402300800
         if self.field in ("remaining", "remaining_percent"):
             valid = valid and self.coordinator.quota.get("quota_type") == "limited"
-        return (super().available and self.coordinator.quota_ok
+        return (self.coordinator.quota_ok
                 and self.coordinator.quota.get("available") is True and valid)
 
     @property
@@ -122,7 +122,7 @@ class OpenClashSensor(OpenClashEntity, SensorEntity):
                         for record in self.coordinator.quota_result.get("subscriptions", [])
                         if isinstance(record, dict)]}
         quota = self.coordinator.quota
-        return {**{key: quota.get(key) for key in ("id", "name", "quota_type", "available", "stale", "updated_at", "last_attempt_at", "last_error")},
+        return {**{key: quota.get(key) for key in ("id", "name", "quota_type", "available", "stale", "cached", "updated_at", "last_attempt_at", "last_error")},
                 "active_subscription": self.coordinator.active_subscription,
                 "main_group": self.coordinator.main_group,
                 "attribution_error": self.coordinator.attribution_error}

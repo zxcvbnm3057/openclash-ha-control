@@ -1,21 +1,20 @@
 local core=require('core')
 local fs=require('nixio.fs')
 local nixio=require('nixio')
-local ok,json=pcall(require,'luci.jsonc')
-if not ok then json=require('cjson') end
+local json=require('luci.jsonc')
 local M={root='/var/run/openclash-ha-bridge', config_path='/etc/openclash-ha-bridge/config.json'}
 M.null={}
 function M.decode(s)
-  local success,v=pcall(json.parse or json.decode,s)
+  local success,v=pcall(json.parse,s)
   if success then return v end
 end
 function M.encode(v)
-  if v==M.null or v==nil or (json.null~=nil and v==json.null) then return 'null' end
+  if v==M.null or v==nil then return 'null' end
   if type(v)=='number' then
     if v~=v or v==math.huge or v==-math.huge then error('invalid_number') end
     return string.format('%.17g',v)
   end
-  if type(v)=='string' then return (json.stringify or json.encode)(v) end
+  if type(v)=='string' then return json.stringify(v) end
   if type(v)=='boolean' then return v and 'true' or 'false' end
   if type(v)~='table' then error('invalid_json_type') end
   local array=true; local count=0

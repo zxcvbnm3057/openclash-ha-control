@@ -9,11 +9,11 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 run(process.execPath, ['scripts/check.mjs']);
-run(process.execPath, ['scripts/test.mjs']);
+run(process.execPath, ['--test', 'tests']);
 await mkdir(new URL('../dist/', import.meta.url), { recursive: true });
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const output = `dist/openclash-ha-control-${version}.tar.gz`;
-run('tar', ['-czf', output, 'router', 'homeassistant', 'custom_components', 'scripts', 'tests', 'package.json', 'package-lock.json', 'docs', 'README.md', 'design.md']);
+run('tar', ['-czf', output, 'router', 'custom_components', 'scripts', 'tests', 'hacs.json', 'package.json', 'package-lock.json', 'docs', 'README.md', 'design.md']);
 const checksum = createHash('sha256').update(await readFile(new URL(`../${output}`, import.meta.url))).digest('hex');
 await writeFile(new URL(`../${output}.sha256`, import.meta.url), `${checksum}  openclash-ha-control-${version}.tar.gz\n`);
 console.log(`Created ${output}`);

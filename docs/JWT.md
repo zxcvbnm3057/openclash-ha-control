@@ -7,7 +7,7 @@ The HA integration generates an RSA signing key pair. HA keeps its private key i
 ## Setup order
 
 1. Install or upgrade the [router IPK](IPK.md). Old fixed-token configurations migrate to `none`, permitting unauthenticated queries and control until JWT is enabled. Existing JWT configurations remain unchanged.
-2. Install the integration [through HACS or the HA archive](HA_INSTALLATION.md), restart HA, and add **OpenClash HA Control** under Devices & services. Enter the Bridge base URL, for example `http://192.168.1.1:8088/cgi-bin/api/api`.
+2. Install the integration [through HACS or the HA archive](HA_INSTALLATION.md), restart HA, and add **OpenClash HA Control** under Devices & services. Enter the Bridge base URL, for example `http://192.168.1.1:8088/cgi-bin/api`.
    HA always requests the full `/quota/all` collection and automatically detects the main Selector. Only if detection is ambiguous, set `main_group` in integration options. Usage follows the current node's unique provider membership and exact OpenClash source name. Unknown or ambiguous provenance makes quota unavailable. Options also allow treating zero total as unlimited when the provider explicitly defines that policy. All calculations and attribution happen in HA; LuCI has no subscription settings.
 3. In the public-key step, copy the entire displayed PEM. Public keys are not secret; never copy the HA private key.
 4. In LuCI **Services > OpenClash HA Bridge**, paste the public PEM, enable JWT and save. Stop/start only Bridge using the page controls. The IPK supplies the OpenSSL dependency and LuCI validates the key before saving. Disabling JWT preserves the installed key for later re-enabling.

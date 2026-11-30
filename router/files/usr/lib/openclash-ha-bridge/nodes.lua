@@ -14,7 +14,7 @@ local function request(path,method,data,budget)
 end
 local function failure(code) return 503,{error=p.core.error(code or 'mihomo_unavailable')} end
 function M.handle(path,body)
-  if path=='/api/providers/proxies' then
+  if path=='/providers/proxies' then
     local value,err=request('/providers/proxies')
     if not value or type(value.providers)~='table' then return failure(err or 'mihomo_invalid_response') end
     local providers={}
@@ -29,10 +29,10 @@ function M.handle(path,body)
     end
     return 200,{providers=providers}
   end
-  if path=='/api/proxies' or path=='/api/configs' then
-    local value,err=request(path:sub(5))
+  if path=='/proxies' or path=='/configs' then
+    local value,err=request(path)
     if not value then return failure(err) end
-    if path=='/api/configs' then
+    if path=='/configs' then
       if value.mode~='rule' and value.mode~='global' and value.mode~='direct' then return failure('mihomo_invalid_response') end
       return 200,{mode=value.mode}
     end
@@ -52,10 +52,10 @@ function M.handle(path,body)
     end
     return 200,{proxies=safe}
   end
-  local fields=path=='/api/select' and {group=true,name=true} or path=='/api/mode' and {mode=true} or {node=true,url=true,timeout=true}
+  local fields=path=='/select' and {group=true,name=true} or path=='/mode' and {mode=true} or {node=true,url=true,timeout=true}
   if type(body)~='table' then return 400,{error=p.core.error('invalid_body')} end
   for k in pairs(body) do if not fields[k] then return 400,{error=p.core.error('invalid_body')} end end
-  if path=='/api/mode' then
+  if path=='/mode' then
     if body.mode~='rule' and body.mode~='global' and body.mode~='direct' then return 400,{error=p.core.error('invalid_mode')} end
     local ok,err=request('/configs','PATCH',{mode=body.mode})
     if not ok then return failure(err) end
@@ -63,7 +63,7 @@ function M.handle(path,body)
     if not value or value.mode~=body.mode then return failure(e or 'readback_failed') end
     return 200,{mode=value.mode}
   end
-  if path=='/api/select' then
+  if path=='/select' then
     if not name(body.group) or not name(body.name) then return 400,{error=p.core.error('invalid_selection')} end
     local target='/proxies/'..M.escape(body.group)
     local group,err=request(target)

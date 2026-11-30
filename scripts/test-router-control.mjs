@@ -1,23 +1,17 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { createPrivateKey, randomUUID, sign } from 'node:crypto';
+import { createPrivateKey } from 'node:crypto';
+import { bridgeToken } from './test-jwt.mjs';
 
 const host = process.env.BRIDGE_HOST || '192.168.137.1';
 if (!/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('Invalid BRIDGE_HOST');
-const base = `http://${host}:8088/cgi-bin/api/api`;
+const base = `http://${host}:8088/cgi-bin/api`;
 let outstanding;
 const privateKey = process.env.BRIDGE_PRIVATE_KEY
   ? createPrivateKey(await readFile(process.env.BRIDGE_PRIVATE_KEY)) : null;
-function authorization() {
-  if (!privateKey) return null;
-  const now = Math.floor(Date.now() / 1000);
-  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const text = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({ iss: 'openclash-ha-control', aud: 'openclash-ha-bridge', iat: now, nbf: now, exp: now + 60, jti: randomUUID(), scope: 'control' })}`;
-  return `Bearer ${text}.${sign('RSA-SHA256', Buffer.from(text), privateKey).toString('base64url')}`;
-}
 async function request(path, method = 'GET') {
-  const credential = authorization();
-  const response = await fetch(base + path, { method, headers: credential ? { Authorization: credential } : {}, signal: AbortSignal.timeout(6000) });
+  const headers = privateKey ? { Authorization: `Bearer ${bridgeToken(privateKey, 'control')}` } : {};
+  const response = await fetch(base + path, { method, headers, signal: AbortSignal.timeout(6000) });
   const data = await response.json();
   if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status} ${data.error?.code || ''}`);
   return data;

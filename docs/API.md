@@ -1,6 +1,8 @@
 # Bridge API
 
-Base URL: `http://ROUTER_LAN_IP:8088/cgi-bin/api/api`.
+Use `http://ROUTER_LAN_IP:8088/cgi-bin/api` as the base URL. For example, the health endpoint is `http://ROUTER_LAN_IP:8088/cgi-bin/api/health`.
+
+Bridge runs its own `uhttpd` instance with an isolated document root; it does not register `/cgi-bin/api` in LuCI or the system web root. The same path on another port is independent. If another service already binds the Bridge LAN address and port (including a wildcard bind), choose a free port in Bridge settings, restart Bridge, and use that port in HA. If deploying behind a shared reverse proxy, assign Bridge its own host or a unique external path.
 
 Authentication is selected by `auth.mode`, which is either `none` or `jwt`. In `none` mode all endpoints, including health, queries and control POSTs, work without an Authorization header. In `jwt` mode every endpoint requires a valid short-lived RS256 JWT: `read` scope permits queries; `control` also permits operations. Fixed read/write credentials are no longer supported.
 
@@ -40,7 +42,7 @@ Only the three node POST routes read stdin: `Content-Type: application/json`, ex
 
 Errors are JSON containing `error.code` and `error.message`; clients must check HTTP status and operation state. Authentication errors use 401/403, unknown routes/operations 404, unsupported methods 405, busy workers 409, and internal/dependency errors 500/503.
 
-Raw quota values are exact bytes and Unix seconds. `null` is unknown, never zero. `updated_at` is the last successful sample; `last_attempt_at` and `last_error` describe the latest attempt. Cached data can remain `available=true` while `stale=true`. Warnings must require fresh valid data.
+Raw quota values are exact bytes and Unix seconds. `null` is unknown, never zero. `updated_at` is the last successful sample; `last_attempt_at` and `last_error` describe the latest attempt. Cached data can remain `available=true` while `stale=true`; dashboards can show warnings using those values if they label them as cached.
 
 The router is an OpenClash adapter: subscriptions come exclusively from current OpenClash UCI/YAML discovery. It retains bounded fetching, raw header parsing, stable private source IDs, caching, stale state and sanitized errors. Home Assistant owns automatic node-to-source attribution, quota calculations, zero/unlimited policy and display. Both `/quota` and `/quota/all` return HTTP 200 with the same full collection envelope, including an empty collection. No router subscription selection or manual subscription configuration exists.
 

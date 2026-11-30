@@ -10,6 +10,20 @@ import YAML from 'yaml';
 const root = resolve('custom_components', 'openclash_ha_control');
 const read = name => readFileSync(resolve(root, name), 'utf8');
 
+test('dashboard quota and expiry cards remain visible without a live connection', () => {
+  const example = readFileSync('README.md', 'utf8').match(/```yaml\r?\n([\s\S]*?)```/)[1];
+  const { cards } = YAML.parse(example);
+  assert.deepEqual(cards.map(card => card.entity), [
+    'sensor.openclash_ha_quota_remaining_percent', 'sensor.openclash_ha_quota_expire',
+  ]);
+  for (const card of cards) {
+    assert.equal(card.type, 'custom:mushroom-template-card');
+    assert.equal(card.conditions, undefined);
+    assert.match(card.secondary, /未知/);
+    assert.match(card.secondary, /缓存/);
+  }
+});
+
 test('HA integration Python sources parse without syntax errors', () => {
   const paths = readdirSync(root).filter(name => name.endsWith('.py')).map(name => resolve(root, name));
   paths.push(resolve('tests', 'ha-integration_unittest.py'), resolve('tests', 'quota_unittest.py'));
@@ -67,7 +81,7 @@ test('HA none mode bypasses signing and key storage while legacy entries default
   assert.match(api, /key=None/);
   assert.match(api, /headers = \{\}\s+if self\.key is not None:[\s\S]*headers\["Authorization"\]/);
   const flow = read('config_flow.py');
-  assert.match(flow, /vol\.In\(\[AUTH_NONE, AUTH_JWT\]\)/);
+  assert.match(flow, /probatio\.In\(\[AUTH_NONE, AUTH_JWT\]\)/);
   assert.match(flow, /if self\._auth_mode == AUTH_NONE:[\s\S]*return self\._async_create_connection\(\)\s+else:[\s\S]*generate_key_pair/);
   const lifecycle = read('__init__.py');
   assert.match(lifecycle, /entry\.data\.get\(CONF_AUTH_MODE, AUTH_JWT\)/);

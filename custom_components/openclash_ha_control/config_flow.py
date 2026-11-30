@@ -3,7 +3,7 @@
 import json
 import secrets
 
-import voluptuous as vol
+import probatio
 from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -43,8 +43,10 @@ class OpenClashConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     self._private, self._public = await self.hass.async_add_executor_job(generate_key_pair)
                     return await self.async_step_public_key()
-        return self.async_show_form(step_id="user", data_schema=vol.Schema({vol.Required(CONF_URL): str,
-                                    vol.Required(CONF_AUTH_MODE, default=AUTH_NONE): vol.In([AUTH_NONE, AUTH_JWT])}), errors=errors)
+        return self.async_show_form(step_id="user", data_schema=probatio.Schema({
+            probatio.Required(CONF_URL): str,
+            probatio.Required(CONF_AUTH_MODE, default=AUTH_NONE): probatio.In([AUTH_NONE, AUTH_JWT]),
+        }), errors=errors)
 
     async def _async_validate(self, client):
         await client.request("/health")
@@ -77,14 +79,18 @@ class OpenClashConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors["base"] = "cannot_store"
                 else:
                     return self._async_create_connection(reference)
-        return self.async_show_form(step_id="public_key", data_schema=vol.Schema({}), errors=errors,
+        return self.async_show_form(step_id="public_key", data_schema=probatio.Schema({}), errors=errors,
                                     description_placeholders={"public_key": self._public, "url": self._url})
 
 
 class OpenClashOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
-        if user_input is not None:
+        if user_input is None:
+            options = self.config_entry.options
+            suggested = {**options, "source_mapping": json.dumps(options.get("source_mapping", {}))}
+        else:
+            suggested = user_input
             try:
                 mapping = json.loads(user_input.get("source_mapping", "{}") or "{}")
                 if not isinstance(mapping, dict) or any(
@@ -95,12 +101,14 @@ class OpenClashOptionsFlow(config_entries.OptionsFlow):
                 errors["source_mapping"] = "invalid_source_mapping"
             else:
                 return self.async_create_entry(title="", data={
-                    **{key: value for key, value in user_input.items()
-                       if key in ("main_group", "zero_total_unlimited")},
-                    "source_mapping": mapping})
-        return self.async_show_form(step_id="init", data_schema=vol.Schema({
-            vol.Optional("zero_total_unlimited", default=self.config_entry.options.get(
-                "zero_total_unlimited", False)): bool,
-            vol.Optional("main_group", default=self.config_entry.options.get("main_group", "")): str,
-            vol.Optional("source_mapping", default=json.dumps(self.config_entry.options.get("source_mapping", {}))): str,
-        }), errors=errors)
+                    "main_group": user_input.get("main_group", "").strip(),
+                    "zero_total_unlimited": user_input.get("zero_total_unlimited", False),
+                    "source_mapping": mapping,
+                })
+        schema = probatio.Schema({
+            probatio.Optional("zero_total_unlimited", default=False): bool,
+            probatio.Optional("main_group"): str,
+            probatio.Optional("source_mapping"): str,
+        })
+        return self.async_show_form(step_id="init", errors=errors,
+                                    data_schema=self.add_suggested_values_to_schema(schema, suggested))

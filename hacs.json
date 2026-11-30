@@ -1,5 +1,5 @@
 {
   "name": "OpenClash HA Control",
-  "homeassistant": "2026.11.0",
+  "homeassistant": "2026.11.3",
   "content_in_root": false
 }

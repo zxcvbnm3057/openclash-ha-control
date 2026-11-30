@@ -1,6 +1,6 @@
 # Current architecture
 
-Authoritative baseline: Home Assistant integration **0.4.4**, router IPK **0.3.0-2**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
+Authoritative baseline: Home Assistant integration **0.4.5**, router IPK **0.3.0-3**. Package versions are recorded in the integration manifest and `router/ipk/control.json` respectively.
 
 ## Responsibilities
 
@@ -17,7 +17,7 @@ Only `none` and `jwt` are supported. Fresh installation defaults to `none`, incl
 
 Sources follow current OpenClash UCI/YAML discovery, not manually configured Bridge subscriptions. Router work is bounded fetching, raw header validation, private stable IDs, caching, stale metadata and sanitized errors. `/quota` and `/quota/all` return the same complete collection, including an empty collection. Reads never fetch sources.
 
-HA follows the main Selector's observed current member through nested Selector/URLTest/Fallback groups to a node. Exactly one provider from fixed `/providers/proxies` and exactly one OpenClash source with that provider's exact name are required. Unknown or ambiguous provenance, cycles, LoadBalance and discovery errors make quota unavailable; even a sole record is never a fallback. No manual subscription selector or plan mapping exists. Card node tiles always control the main group and never filter by subscription. HA computes used/remaining/percentage, validates integer bounds and treats null as unknown. Zero total is unknown unless explicitly configured as unlimited. Failed refreshes retain cached records but mark quota unavailable until a fresh fetch recovers.
+HA follows the main Selector's observed current member through nested Selector/URLTest/Fallback groups to a node. Ambiguous live provenance never selects a subscription, even if only one quota record exists. Card node tiles always control the main group and never filter by subscription. HA computes used/remaining/percentage, validates integer bounds and treats null as unknown. Zero total is unknown unless explicitly configured as unlimited. During disconnection HA can display the last successfully attributed quota from persistent storage, marked cached and stale; controls still require a live connection.
 
 Every controller probe reads the current OpenClash UCI port and password and probes loopback `/version`. Missing/invalid settings and remote authentication failures remain distinct from Bridge authentication. Controller reachability is not proof of working proxy traffic.
 

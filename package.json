@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/test.mjs",
+    "test": "node --test tests",
     "format:router": "node scripts/format-router.mjs",
     "build": "node scripts/build.mjs",
     "build:ha": "node scripts/build-ha.mjs",
-    "build:ipk": "node scripts/check.mjs && node scripts/build-ipk.mjs && node scripts/test.mjs",
+    "build:ipk": "node scripts/check.mjs && node scripts/build-ipk.mjs && node --test tests",
     "check": "node scripts/check.mjs"
   },
   "devDependencies": {

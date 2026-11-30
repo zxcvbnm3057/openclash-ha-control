@@ -21,7 +21,7 @@ class OpenClashBinary(OpenClashEntity, BinarySensorEntity):
     @property
     def available(self):
         if self.field is None:
-            return super().available and self.coordinator.quota_ok
+            return self.coordinator.quota_ok
         return super().available and isinstance(self.status.get(self.field), bool)
 
     @property

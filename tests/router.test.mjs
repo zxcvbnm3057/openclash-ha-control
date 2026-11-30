@@ -37,27 +37,27 @@ p.fetch=function(url,headers,budget,only,method,data)
 end
 package.preload.platform=function() return p end
 local n=require('nodes')
-local status,result=n.handle('/api/configs');assert(status==200 and result.mode=='rule' and result.secret==nil)
+local status,result=n.handle('/configs');assert(status==200 and result.mode=='rule' and result.secret==nil)
 local old_fetch=p.fetch
 p.fetch=function() values.providers={providers={P={url='https://private/token',proxies={{name='A',type='Shadowsocks',secret='private'}}}}};return {},nil,'providers' end
-status,result=n.handle('/api/providers/proxies');assert(status==200 and result.providers.P.url==nil and result.providers.P.proxies[1].secret==nil and result.providers.P.proxies[1].name=='A')
+status,result=n.handle('/providers/proxies');assert(status==200 and result.providers.P.url==nil and result.providers.P.proxies[1].secret==nil and result.providers.P.proxies[1].name=='A')
 p.fetch=old_fetch
-status,result=n.handle('/api/select',{group='G /?#',name='A /?#'})
+status,result=n.handle('/select',{group='G /?#',name='A /?#'})
 assert(status==200 and result.now=='A /?#')
 assert(calls[#calls-1].url:find('/proxies/G%20%2F%3F%23',1,true) and calls[#calls-1].method=='PUT')
-local count=#calls;assert(n.handle('/api/select',{group='G',name='absent'})==400 and #calls==count+1)
-group.type='URLTest';assert(n.handle('/api/select',{group='G',name='B'})==400)
-assert(n.handle('/api/mode',{mode='script'})==400)
-status,result=n.handle('/api/mode',{mode='global'});assert(status==200 and result.mode=='global')
-status,result=n.handle('/api/delay',{node='A /?#',url='https://test.example/204?a=1&b=2',timeout=5000})
+local count=#calls;assert(n.handle('/select',{group='G',name='absent'})==400 and #calls==count+1)
+group.type='URLTest';assert(n.handle('/select',{group='G',name='B'})==400)
+assert(n.handle('/mode',{mode='script'})==400)
+status,result=n.handle('/mode',{mode='global'});assert(status==200 and result.mode=='global')
+status,result=n.handle('/delay',{node='A /?#',url='https://test.example/204?a=1&b=2',timeout=5000})
 assert(status==200 and result.latency['A /?#']==42)
 assert(calls[#calls].url:find('url=https%3A%2F%2Ftest.example%2F204%3Fa%3D1%26b%3D2&timeout=5000',1,true))
-for _,timeout in ipairs({0,5001,1.5,'5000'}) do assert(n.handle('/api/delay',{node='A',url='https://test.example',timeout=timeout})==400) end
-assert(n.handle('/api/delay',{node='A',url='file:///private',timeout=5000})==400)
-assert(n.handle('/api/mode',{mode='rule',endpoint='/private'})==400)
-values.delay.delay=0;assert(n.handle('/api/delay',{node='A',url='https://test.example',timeout=5000})==503)
+for _,timeout in ipairs({0,5001,1.5,'5000'}) do assert(n.handle('/delay',{node='A',url='https://test.example',timeout=timeout})==400) end
+assert(n.handle('/delay',{node='A',url='file:///private',timeout=5000})==400)
+assert(n.handle('/mode',{mode='rule',endpoint='/private'})==400)
+values.delay.delay=0;assert(n.handle('/delay',{node='A',url='https://test.example',timeout=5000})==503)
 p.fetch=function() return nil,'remote_auth_failed' end
-status,result=n.handle('/api/proxies');assert(status==503 and result.error.code=='remote_auth_failed')
+status,result=n.handle('/proxies');assert(status==503 and result.error.code=='remote_auth_failed')
 `,['core','nodes']));
 test('node API authenticates before bounded JSON reads and preserves zero-body legacy routes',()=>run(`
 local core=require('core');local reads=0;local decoded={mode='rule'}
@@ -65,13 +65,13 @@ package.preload.platform=function() return {core=core,decode=function() return d
 package.preload.operations=function() return {} end
 package.preload.nodes=function() return {handle=function(path,data) assert(data==decoded);return 200,data end} end
 local api=require('api');local c={auth={mode='none'}}
-local env={REQUEST_METHOD='POST',PATH_INFO='/api/mode',CONTENT_TYPE='application/json',CONTENT_LENGTH='15',read_body=function(n) reads=reads+1;assert(n==15);return '{"mode":"rule"}' end}
+local env={REQUEST_METHOD='POST',PATH_INFO='/mode',CONTENT_TYPE='application/json',CONTENT_LENGTH='15',read_body=function(n) reads=reads+1;assert(n==15);return '{"mode":"rule"}' end}
 assert(api.handle(c,env)==200 and reads==1)
 for _,length in ipairs({'8193','-1','1.5','bad','0'}) do env.CONTENT_LENGTH=length;assert(api.handle(c,env)==400) end
 assert(reads==1);env.CONTENT_LENGTH='15';env.HTTP_TRANSFER_ENCODING='chunked';assert(api.handle(c,env)==400 and reads==1)
 env.HTTP_TRANSFER_ENCODING=nil;env.CONTENT_TYPE='application/json-bogus';assert(api.handle(c,env)==400 and reads==1)
-env.CONTENT_TYPE='application/json';env.PATH_INFO='/api/start';assert(api.handle(c,env)==400 and reads==1)
-package.loaded.jwt={authorize=function() return false,403,'scope' end};c.auth.mode='jwt';env.PATH_INFO='/api/delay'
+env.CONTENT_TYPE='application/json';env.PATH_INFO='/start';assert(api.handle(c,env)==400 and reads==1)
+package.loaded.jwt={authorize=function() return false,403,'scope' end};c.auth.mode='jwt';env.PATH_INFO='/delay'
 assert(api.handle(c,env)==403 and reads==1)
 `,['core','api']));
 test('nixio permissions use octal strings for runtime, atomic files and locks',()=>run(`
@@ -150,36 +150,36 @@ local function req(method,path,token,length)
  return api.handle(config,{REQUEST_METHOD=method,PATH_INFO=path,HTTP_AUTHORIZATION=token and 'Bearer '..token,CONTENT_LENGTH=length})
 end
 `;
-test('no-auth API permits queries and control and retains canonical PATH_INFO',()=>run(apiMock+`
-local code=req('GET','/api/health'); assert(code==200)
-code=req('GET','/api/health'); assert(code==200)
-code=req('POST','/api/start'); assert(code==200)
-code=req('GET','/api/health','irrelevant-header'); assert(code==200)
-code=req('GET','/status'); assert(code==404)
-code=req('GET','/api/nope'); assert(code==404)
-code=req('GET','/api/start'); assert(code==405)
-code=req('POST','/api/start',nil,'2'); assert(code==400)
-code=req('GET','/api/quota'); assert(code==200)
-config.primary_subscription_id='absent'; code=req('GET','/api/quota'); assert(code==200)
+test('no-auth CGI accepts direct PATH_INFO and rejects the old API prefix',()=>run(apiMock+`
+local code=req('GET','/health'); assert(code==200)
+code=req('POST','/start'); assert(code==200)
+code=req('GET','/health','irrelevant-header'); assert(code==200)
+code=req('GET','/status'); assert(code==200)
+code=req('GET','/api/health'); assert(code==404)
+code=req('GET','/nope'); assert(code==404)
+code=req('GET','/start'); assert(code==405)
+code=req('POST','/start',nil,'2'); assert(code==400)
+code=req('GET','/quota'); assert(code==200)
+config.primary_subscription_id='absent'; code=req('GET','/quota'); assert(code==200)
 `,['core','operations','api']));
 test('both quota routes return complete collections for zero, one and many records',()=>run(apiMock+`
 for count=0,2 do
  records={};for i=1,count do records[i]={id='source'..i,available=false} end
- for _,route in ipairs({'/api/quota','/api/quota/all'}) do
+ for _,route in ipairs({'/quota','/quota/all'}) do
   local code,q=req('GET',route);assert(code==200 and q.subscriptions==records and #q.subscriptions==count)
  end
 end
 `,['core','operations','api']));
 test('API operation200/202 include top-level state,id,time; locks independent',()=>run(apiMock+`
-local code,op=req('POST','/api/start')
+local code,op=req('POST','/start')
 assert(code==200 and op.state=='succeeded' and type(op.checked_at)=='number' and #op.operation_id==32)
-code,op=req('POST','/api/stop')
+code,op=req('POST','/stop')
 assert(code==202 and op.state=='pending' and type(op.checked_at)=='number' and #op.operation_id==32)
 local id=op.operation_id
-code,op=req('POST','/api/stop'); assert(code==202 and op.operation_id==id)
-code=req('POST','/api/start'); assert(code==409)
-code,op=req('POST','/api/quota/refresh'); assert(code==202 and op.state=='pending')
-code,op=req('GET','/api/operations/'..id); assert(code==200 and op.operation_id==id and op.state=='pending')
+code,op=req('POST','/stop'); assert(code==202 and op.operation_id==id)
+code=req('POST','/start'); assert(code==409)
+code,op=req('POST','/quota/refresh'); assert(code==202 and op.state=='pending')
+code,op=req('GET','/operations/'..id); assert(code==200 and op.operation_id==id and op.state=='pending')
 `,['core','operations','api']));
 test('private config template and isolated web root',()=>{
  const c=JSON.parse(fs.readFileSync('router/files/etc/openclash-ha-bridge/config.json','utf8'));

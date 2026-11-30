@@ -1,12 +1,11 @@
 """Generate and sign short lived bridge credentials without exposing keys."""
 
-import base64
-import json
 import secrets
 import time
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+import jwt
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
@@ -37,12 +36,7 @@ def sign_token(key, scope):
               "iat": now, "nbf": now, "exp": now + 60,
               "jti": secrets.token_hex(16), "scope": scope}
 
-    def encode(value):
-        return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).rstrip(b"=")
-
-    message = encode({"alg": "RS256", "typ": "JWT"}) + b"." + encode(claims)
-    signature = key.sign(message, padding.PKCS1v15(), hashes.SHA256())
-    return (message + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode("ascii")
+    return jwt.encode(claims, key, algorithm="RS256")
 
 
 def key_store(hass, reference):

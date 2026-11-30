@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Connect OpenClash Bridge",
-        "description": "Enter the full bridge API base URL, for example http://192.168.1.1:8088/cgi-bin/api/api. Select none or jwt to match the router authentication mode. HTTP is allowed for a trusted LAN; HTTPS verifies certificates. Disable the legacy openclash.yaml package before enabling this integration.",
+        "description": "Enter the full bridge API base URL, for example http://192.168.1.1:8088/cgi-bin/api. Select none or jwt to match the router authentication mode. HTTP is allowed for a trusted LAN; HTTPS verifies certificates. Disable the legacy openclash.yaml package before enabling this integration.",
         "data": {
           "url": "Bridge API URL",
           "auth_mode": "Authentication mode (none / jwt)"

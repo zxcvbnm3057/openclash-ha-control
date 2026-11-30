@@ -7,6 +7,7 @@ import re
 import time
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import BridgeError
@@ -15,6 +16,10 @@ from .quota import select_quota
 from .plans import attribution, infer_main_group
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def quota_store(hass, entry_id):
+    return Store(hass, 1, f"{DOMAIN}.quota.{entry_id}", private=True)
 
 
 class OpenClashCoordinator(DataUpdateCoordinator):
@@ -42,9 +47,50 @@ class OpenClashCoordinator(DataUpdateCoordinator):
         self.mode = None
         self.nodes_ok = False
         self.latency_limit = asyncio.Semaphore(4)
+        self.quota_store = quota_store(hass, entry.entry_id)
+        self.quota_cache_loaded = False
+        self.last_quota = None
+
+    async def _async_load_quota_cache(self):
+        if self.quota_cache_loaded:
+            return
+        self.quota_cache_loaded = True
+        try:
+            cached = await self.quota_store.async_load()
+        except (HomeAssistantError, OSError, ValueError, TypeError) as err:
+            _LOGGER.warning("OpenClash quota cache load failed: %s", err)
+            return
+        if not isinstance(cached, dict) or not isinstance(cached.get("quota"), dict):
+            return
+        quota = cached["quota"]
+        if quota.get("available") is not True or not isinstance(cached.get("active_subscription"), str):
+            return
+        self.last_quota = cached
+
+    def _use_cached_quota(self, reason):
+        if self.last_quota is None:
+            return False
+        self.quota = {**self.last_quota["quota"], "cached": True, "stale": True}
+        self.quota_ok = True
+        self.active_subscription = self.last_quota["active_subscription"]
+        self.attribution_error = reason
+        return True
+
+    async def _async_save_quota_cache(self):
+        if self.quota.get("available") is not True:
+            return
+        snapshot = {"quota": self.quota, "active_subscription": self.active_subscription}
+        if snapshot == self.last_quota:
+            return
+        self.last_quota = snapshot
+        try:
+            await self.quota_store.async_save(snapshot)
+        except (HomeAssistantError, OSError, ValueError, TypeError) as err:
+            _LOGGER.warning("OpenClash quota cache save failed: %s", err)
 
     async def _async_update_data(self):
         async with self.fetch_lock:
+            await self._async_load_quota_cache()
             try:
                 status = await self.client.request("/status")
                 if (status.get("service_state") not in ("starting", "stopping", "running", "stopped", "error", "unknown")
@@ -52,20 +98,30 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                         or type(status.get("mihomo_available")) is not bool):
                     raise BridgeError("Invalid bridge status")
             except BridgeError as err:
+                self.nodes_ok = False
+                self.quota_checked = 0
+                self._use_cached_quota("bridge_disconnected_using_cached_quota")
                 raise UpdateFailed(str(err)) from None
             if time.monotonic() - self.quota_checked >= QUOTA_SECONDS:
                 self.quota_checked = time.monotonic()
                 try:
                     result = await self.client.request("/quota/all")
-                    self.quota_result = result
                     records = result.get("subscriptions")
                     if not isinstance(records, list):
                         raise ValueError("Invalid subscription collection")
+                    self.quota_result = result
                     self.quota_fetch_ok = True
                 except (BridgeError, ValueError) as err:
                     self.quota_fetch_ok = False
                     self.quota_ok = False
                     _LOGGER.warning("OpenClash quota update failed: %s", err)
+            if status.get("openclash_running") is False or not status["mihomo_available"]:
+                self.nodes_ok = False
+                if not self._use_cached_quota("mihomo_disconnected_using_cached_quota"):
+                    self.quota = {}
+                    self.quota_ok = False
+                return {"status": status, "quota": self.quota}
+            providers_failed = False
             try:
                 proxies, configs = await asyncio.gather(
                     self.client.request("/proxies"), self.client.request("/configs"))
@@ -78,15 +134,22 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                 self.nodes_ok = True
                 self.main_group = (self.entry.options.get("main_group", "").strip()
                                    or infer_main_group(self.proxies, self.mode))
-                if self.nodes_ok:
-                    try:
-                        provider_data = await self.client.request("/providers/proxies")
-                        self.providers = provider_data.get("providers", {})
-                        if not isinstance(self.providers, dict):
-                            self.providers = {}
-                    except BridgeError as err:
-                        self.providers = {}
-                        _LOGGER.warning("OpenClash provider update failed: %s", err)
+                if self.mode == "direct":
+                    if not self._use_cached_quota("direct_mode_using_cached_quota"):
+                        self.active_subscription = None
+                        self.quota = {}
+                        self.quota_ok = False
+                        self.attribution_error = "direct_mode_no_cached_quota"
+                    return {"status": status, "quota": self.quota}
+                try:
+                    provider_data = await self.client.request("/providers/proxies")
+                    self.providers = provider_data.get("providers")
+                    if not isinstance(self.providers, dict):
+                        raise BridgeError("Invalid provider response")
+                except BridgeError as err:
+                    providers_failed = True
+                    self.providers = {}
+                    _LOGGER.warning("OpenClash provider update failed: %s", err)
             except BridgeError as err:
                 self.nodes_ok = False
                 _LOGGER.warning("OpenClash node update failed: %s", err)
@@ -104,14 +167,23 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                                      "Current node has no unambiguous subscription source")
                 self.quota = select_quota(self.quota_result, self.active_subscription,
                                           self.entry.options.get("zero_total_unlimited", False))
+                if (self.quota.get("available") is not True and self.last_quota is not None
+                        and self.last_quota["active_subscription"] == self.active_subscription
+                        and self._use_cached_quota("quota_refresh_failed_using_cached_quota")):
+                    return {"status": status, "quota": self.quota}
+                self.quota["cached"] = False
                 self.quota_ok = self.quota_fetch_ok
                 self.attribution_error = None
+                await self._async_save_quota_cache()
             except (ValueError, TypeError) as err:
                 if self.attribution_error != str(err):
                     _LOGGER.warning("OpenClash quota attribution failed: %s", err)
                 self.attribution_error = str(err)
-                self.quota = {}
-                self.quota_ok = False
+                if not ((not self.nodes_ok or not self.quota_fetch_ok or providers_failed
+                         or self.quota_result.get("discovery_error"))
+                        and self._use_cached_quota(str(err))):
+                    self.quota = {}
+                    self.quota_ok = False
             return {"status": status, "quota": self.quota}
 
     async def async_node_command(self, path, data):
@@ -164,7 +236,7 @@ class OpenClashCoordinator(DataUpdateCoordinator):
                     await self.async_refresh()
                     if not self.last_update_success:
                         raise BridgeError("Cannot confirm final bridge status")
-                    if action == "refresh" and not self.quota_ok:
+                    if action == "refresh" and (not self.quota_ok or self.quota.get("stale")):
                         raise BridgeError("Cannot retrieve refreshed quota")
                     if action in ("start", "stop"):
                         desired = action == "start"

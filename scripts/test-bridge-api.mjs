@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { temporaryIdentity } from './test-jwt.mjs';
 const host = process.env.BRIDGE_HOST || '192.168.137.1';
 if (!/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('Invalid BRIDGE_HOST');
-const base = `http://${host}:8088/cgi-bin/api/api`;
+const base = `http://${host}:8088/cgi-bin/api`;
 const noauth = process.argv.includes('--none');
 const identity = noauth ? null : temporaryIdentity();
 if (!noauth) {

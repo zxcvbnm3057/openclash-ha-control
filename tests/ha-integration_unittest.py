@@ -16,17 +16,30 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from custom_components.openclash_ha_control.sensor import OpenClashSensor
+from custom_components.openclash_ha_control.binary_sensor import OpenClashBinary
 from custom_components.openclash_ha_control.switch import OpenClashSwitch
 from custom_components.openclash_ha_control.api import (
     BridgeAuthError, BridgeClient, BridgeError, normalize_url,
 )
 from custom_components.openclash_ha_control.auth import generate_key_pair, load_private_key, sign_token
 from custom_components.openclash_ha_control.coordinator import OpenClashCoordinator
-from custom_components.openclash_ha_control.config_flow import OpenClashConfigFlow
+from custom_components.openclash_ha_control.config_flow import OpenClashConfigFlow, OpenClashOptionsFlow
 from custom_components.openclash_ha_control import async_remove_entry, async_setup_entry
 from custom_components.openclash_ha_control.select import OpenClashSelect, async_setup_entry as setup_selects
 from custom_components.openclash_ha_control.node_services import register_services
 from custom_components.openclash_ha_control.plans import active_plan
+
+
+def coordinator_for_test():
+    coordinator = object.__new__(OpenClashCoordinator)
+    coordinator.quota_store = SimpleNamespace(async_load=AsyncMock(return_value=None),
+                                              async_save=AsyncMock())
+    coordinator.quota_cache_loaded = False
+    coordinator.last_quota = None
+    coordinator.quota_result = {"subscriptions": []}
+    coordinator.main_group = None
+    coordinator.attribution_error = None
+    return coordinator
 
 
 class QuotaSensorTests(unittest.TestCase):
@@ -94,11 +107,36 @@ class SigningTests(unittest.TestCase):
             sign_token(key, 'admin')
 
     def test_url_canonicalization_and_rejection(self):
-        self.assertEqual(normalize_url('HTTP://ROUTER:80/cgi-bin/api/api/'), 'http://router/cgi-bin/api/api')
+        self.assertEqual(normalize_url('HTTP://ROUTER:80/cgi-bin/api/'), 'http://router/cgi-bin/api')
         self.assertEqual(normalize_url('https://[::1]:443/api'), 'https://[::1]/api')
         for url in ('file:///router', 'http://user:secret@router', 'http://router/?a=b', 'http://router/#x', 'http://router:bad', 'http://router/\n'):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 normalize_url(url)
+
+
+class OptionsFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def test_erasing_main_selector_clears_the_prefill_on_reopen(self):
+        saved = {'main_group': 'Old selector', 'zero_total_unlimited': True,
+                 'source_mapping': {'Provider': 'source'}}
+        entry = SimpleNamespace(options=saved)
+        with patch.object(OpenClashOptionsFlow, 'config_entry', entry):
+            flow = OpenClashOptionsFlow()
+            flow.async_show_form = MagicMock(side_effect=lambda **kwargs: kwargs)
+            flow.async_create_entry = MagicMock(side_effect=lambda **kwargs: kwargs)
+            initial = (await flow.async_step_init())['data_schema']
+            marker = next(key for key in initial.schema if key.schema == 'main_group')
+            self.assertEqual(marker.description['suggested_value'], 'Old selector')
+            for blank in ({}, {'main_group': ''}, {'main_group': '  '}):
+                with self.subTest(blank=blank):
+                    entry.options = saved
+                    form = (await flow.async_step_init())['data_schema']
+                    submitted = form({'zero_total_unlimited': True,
+                                      'source_mapping': '{"Provider":"source"}', **blank})
+                    entry.options = (await flow.async_step_init(submitted))['data']
+                    self.assertEqual(entry.options, {**saved, 'main_group': ''})
+                    reopened = (await flow.async_step_init())['data_schema']
+                    marker = next(key for key in reopened.schema if key.schema == 'main_group')
+                    self.assertEqual(marker.description['suggested_value'], '')
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
@@ -184,7 +222,10 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             coordinator.return_value.async_config_entry_first_refresh = AsyncMock()
             self.assertTrue(await async_setup_entry(hass, entry))
             self.assertIsNone(client.call_args.args[3])
-            await async_remove_entry(hass, entry)
+            with patch(prefix + 'quota_store') as quotas:
+                quotas.return_value.async_remove = AsyncMock()
+                await async_remove_entry(hass, entry)
+                quotas.return_value.async_remove.assert_awaited_once()
             store.assert_not_called()
 
     async def test_legacy_jwt_lifecycle_loads_and_removes_reference(self):
@@ -202,7 +243,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await async_setup_entry(hass, entry)
             self.assertEqual(client.call_args.args[3], 'loaded-key')
             store.async_remove.assert_not_awaited()
-            await async_remove_entry(hass, entry)
+            with patch(prefix + 'quota_store') as quotas:
+                quotas.return_value.async_remove = AsyncMock()
+                await async_remove_entry(hass, entry)
             store.async_remove.assert_awaited_once()
 
     async def test_auth_error_is_safe_and_redirects_disabled(self):
@@ -242,7 +285,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await coordinator.async_command('stop')
 
     async def test_failed_status_not_silently_successful(self):
-        coordinator = object.__new__(OpenClashCoordinator)
+        coordinator = coordinator_for_test()
         coordinator.fetch_lock = asyncio.Lock()
         coordinator.client = SimpleNamespace(request=AsyncMock(side_effect=BridgeError('Bridge HTTP 503')))
         from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -271,7 +314,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         coordinator._async_execute_command.assert_awaited_once_with('start')
 
     async def test_quota_failure_warns_retains_cache_and_recovers(self):
-        coordinator = object.__new__(OpenClashCoordinator)
+        coordinator = coordinator_for_test()
         coordinator.fetch_lock = asyncio.Lock()
         coordinator.entry = SimpleNamespace(data={}, options={'main_group': 'Main'})
         coordinator.quota_result = {'subscriptions': []}
@@ -302,8 +345,55 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['quota']['id'], 'stable')
         coordinator.client.request.assert_any_await('/quota/all')
 
+    async def test_stopped_core_retains_last_attributed_quota_as_stale_cache(self):
+        coordinator = coordinator_for_test()
+        coordinator.fetch_lock = asyncio.Lock()
+        coordinator.entry = SimpleNamespace(options={})
+        coordinator.quota_checked = float('inf')
+        coordinator.quota = {'id': 'source', 'available': True, 'remaining_percent': 55.15,
+                             'updated_at': 123, 'stale': False}
+        coordinator.active_subscription = 'source'
+        coordinator.last_quota = {'quota': coordinator.quota, 'active_subscription': 'source'}
+        coordinator.client = SimpleNamespace(request=AsyncMock(side_effect=[
+            {'service_state': 'stopped', 'openclash_running': False, 'mihomo_available': False},
+        ]))
+        result = await coordinator._async_update_data()
+        self.assertTrue(coordinator.quota_ok)
+        self.assertTrue(result['quota']['cached'])
+        self.assertTrue(result['quota']['stale'])
+        self.assertEqual(result['quota']['remaining_percent'], 55.15)
+        self.assertEqual(result['quota']['updated_at'], 123)
+        self.assertEqual(coordinator.active_subscription, 'source')
+        coordinator.client.request.assert_awaited_once_with('/status')
+
+    async def test_quota_cache_survives_bridge_disconnect_and_keeps_alert_available(self):
+        from homeassistant.helpers.update_coordinator import UpdateFailed
+
+        coordinator = coordinator_for_test()
+        coordinator.fetch_lock = asyncio.Lock()
+        coordinator.entry = SimpleNamespace(options={}, entry_id='entry')
+        coordinator.quota_store = SimpleNamespace(async_load=AsyncMock(return_value={
+            'quota': {'available': True, 'remaining_percent': 8, 'quota_type': 'limited',
+                      'stale': False, 'updated_at': 123, 'expire': 1795910400},
+            'active_subscription': 'source'}), async_save=AsyncMock())
+        coordinator.client = SimpleNamespace(request=AsyncMock(side_effect=BridgeError('disconnected')))
+        with self.assertRaises(UpdateFailed):
+            await coordinator._async_update_data()
+        coordinator.last_update_success = False
+        percent = OpenClashSensor(coordinator, 'remaining_percent')
+        expiry = OpenClashSensor(coordinator, 'expire')
+        stale = OpenClashBinary(coordinator, 'quota_stale', 'Quota stale', None)
+        self.assertTrue(percent.available)
+        self.assertEqual(percent.native_value, 8)
+        self.assertTrue(expiry.available)
+        self.assertEqual(expiry.native_value.timestamp(), 1795910400)
+        self.assertTrue(stale.available and stale.is_on)
+        self.assertTrue(coordinator.quota['cached'])
+        self.assertFalse(OpenClashSensor(coordinator, 'service_state').available)
+        self.assertEqual(coordinator.active_subscription, 'source')
+
     async def test_selection_failure_does_not_disable_status(self):
-        coordinator = object.__new__(OpenClashCoordinator)
+        coordinator = coordinator_for_test()
         coordinator.fetch_lock = asyncio.Lock()
         coordinator.entry = SimpleNamespace(data={}, options={})
         coordinator.quota_checked = 0
@@ -323,7 +413,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
 class NodeTests(unittest.IsolatedAsyncioTestCase):
     async def test_node_failure_does_not_fail_status_or_quota(self):
-        coordinator = object.__new__(OpenClashCoordinator)
+        coordinator = coordinator_for_test()
         coordinator.fetch_lock = asyncio.Lock()
         coordinator.entry = SimpleNamespace(data={}, options={})
         coordinator.quota_checked = float('inf')
@@ -357,8 +447,8 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
         proxies['Main']['all'].append('Main')
         self.assertIsNone(active_plan('Main', collection, proxies, providers))
 
-    async def test_observed_node_changes_recompute_cached_quota_and_provider_failure_clears_it(self):
-        coordinator = object.__new__(OpenClashCoordinator)
+    async def test_observed_node_changes_replace_cache_and_provider_failure_uses_it(self):
+        coordinator = coordinator_for_test()
         coordinator.fetch_lock = asyncio.Lock()
         coordinator.entry = SimpleNamespace(data={'subscription_id': 'a'}, options={
             'main_group': 'Main', 'plan_mapping': '{"a":{"group":"Main"}}'})
@@ -370,12 +460,13 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
             for identity, name, used in [('a', 'Source A', 10), ('b', 'Source B', 20)]]}
         selected = 'A'
         provider_failure = False
+        mode = 'rule'
 
         async def request(path):
             if path == '/status':
                 return {'service_state': 'running', 'openclash_running': True, 'mihomo_available': True}
             if path == '/configs':
-                return {'mode': 'rule'}
+                return {'mode': mode}
             if path == '/proxies':
                 return {'proxies': {'Main': {'type': 'Selector', 'all': ['A', 'B'], 'now': selected},
                                     'A': {'type': 'Shadowsocks'}, 'B': {'type': 'Shadowsocks'}}}
@@ -394,9 +485,19 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
         provider_failure = True
         result = await coordinator._async_update_data()
         self.assertTrue(coordinator.nodes_ok)
-        self.assertFalse(coordinator.quota_ok)
-        self.assertIsNone(coordinator.active_subscription)
-        self.assertEqual(result['quota'], {})
+        self.assertTrue(coordinator.quota_ok)
+        self.assertEqual(coordinator.active_subscription, 'b')
+        self.assertEqual(result['quota']['used'], 20)
+        self.assertTrue(result['quota']['cached'])
+        provider_failure = False
+        mode = 'direct'
+        result = await coordinator._async_update_data()
+        self.assertTrue(result['quota']['cached'])
+        self.assertEqual(result['quota']['id'], 'b')
+        mode = 'rule'
+        result = await coordinator._async_update_data()
+        self.assertFalse(result['quota']['cached'])
+        self.assertEqual(coordinator.quota_store.async_save.await_count, 2)
 
     async def test_unprovable_routing_never_uses_a_sole_source(self):
         collection = {'subscriptions': [{'id': 'only', 'name': 'Provider'}]}
