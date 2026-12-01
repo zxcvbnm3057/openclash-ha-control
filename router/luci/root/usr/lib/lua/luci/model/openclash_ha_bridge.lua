@@ -1,7 +1,6 @@
 local M = {}
-function M.tr(text)
-  return require('luci.model.openclash_ha_bridge_i18n').translate(text)
-end
+local i18n = require('luci.i18n')
+local translate = i18n.translate
 function M.checked(value) return value==true or value=='1' or value==1 end
 package.path = '/usr/lib/openclash-ha-bridge/?.lua;' .. package.path
 local p = require('platform')
@@ -33,44 +32,52 @@ end
 
 function M.settings()
   local c = p.readjson(p.config_path)
-  if type(c) ~= 'table' then return nil, 'Cannot read config.json; check installation and permissions.' end
+  if type(c) ~= 'table' then return nil, translate('Cannot read config.json; check installation and permissions.') end
   local public=p.read(keyfile,16384)
   return {listen_address=c.listen_address, port=c.port, public_key=M.pem(public) and public or '', jwt=type(c.auth)=='table' and c.auth.mode=='jwt', bootstrap=not c.listener_configured and c.listen_address=='192.168.1.1'}
 end
 
 function M.status()
-  local ok, result = pcall(function()
-    p.init()
-    local c = p.config()
-    local s = p.status(c, true)
+  local initialized = pcall(p.init)
+  local bridge_ok, bridge = pcall(function()
+    assert(initialized)
     local raw = p.capture({'ubus','call','service','list','{"name":"openclash-ha-bridge"}'}, 2)
     local services = raw and p.decode(raw)
-    local bridge = 'stopped'
-    if type(services) ~= 'table' then error('bridge_status_failed') end
+    assert(type(services) == 'table')
     local item = services['openclash-ha-bridge']
-    if item then
-      if type(item.instances) ~= 'table' then error('bridge_status_failed') end
-      local http = item.instances.http
-      bridge = http and http.running == true and 'running' or 'stopped'
-    end
-    local message = 'Bridge: '..bridge..'; OpenClash: '..tostring(s.service_state)..'; Mihomo: '..(s.mihomo_available and 'available' or 'unavailable')
-    local jwt=type(c.auth)=='table' and c.auth.mode=='jwt'
-    message=message..'; '..M.tr('Authentication')..': '..(jwt and 'JWT (RS256)' or M.tr('No authentication'))
-    if jwt then message=message..'; '..M.tr('Public key')..': '..M.tr(M.pem(p.read(c.auth.public_key_file,16384)) and 'Loaded' or 'Missing or invalid') end
-    if type(s.error)=='table' and s.error~=p.null then
-      local code = type(s.error.code)=='string' and s.error.code:match('^[%w_]+$') and s.error.code or 'probe_failed'
-      message = message..'. '..code..': check OpenClash, Mihomo controller settings and router logs.'
-    end
-    return message
+    if item then assert(type(item.instances) == 'table') end
+    local http = item and item.instances.http
+    if http then assert(type(http.running) == 'boolean') end
+    return http and http.running == true
   end)
-  if ok then return result end
-  return 'Status unavailable. Save valid settings, then check ubus, OpenClash and router logs.'
+
+  local openclash_ok, s = pcall(function()
+    assert(initialized)
+    return p.status(nil, true)
+  end)
+  local unknown = translate('Status unavailable')
+  local openclash = unknown
+  if openclash_ok then
+    if s.service_state == 'starting' then openclash = translate('OpenClash is starting')
+    elseif s.service_state == 'stopping' then openclash = translate('OpenClash is stopping')
+    elseif s.openclash_running == true then openclash = translate('OpenClash is running')
+    elseif s.openclash_running == false then openclash = translate('OpenClash is stopped') end
+    openclash = i18n.translatef('%s, %s', openclash,
+      s.mihomo_available and translate('Mihomo detected') or translate('Mihomo not detected'))
+  end
+
+  local config_ok, c = pcall(p.config)
+  return {
+    bridge = bridge_ok and (bridge and translate('Bridge is running') or translate('Bridge is stopped')) or unknown,
+    openclash = openclash,
+    auth = config_ok and (c.auth and c.auth.mode == 'jwt' and 'JWT' or translate('No authentication')) or unknown
+  }
 end
 
 function M.save(address, port, jwt, pem)
-  if not fs.stat(directory) and not fs.mkdir(directory, '0700') then return nil, 'Cannot create configuration directory.' end
-  if not fs.chmod(directory, '0700') then return nil, 'Cannot secure configuration directory.' end
-  if not fs.mkdir(lock, '0700') then return nil, 'Settings are busy; retry. If interrupted, remove /etc/openclash-ha-bridge/.luci.lock after checking no save is running.' end
+  if not fs.stat(directory) and not fs.mkdir(directory, '0700') then return nil, translate('Cannot create configuration directory.') end
+  if not fs.chmod(directory, '0700') then return nil, translate('Cannot secure configuration directory.') end
+  if not fs.mkdir(lock, '0700') then return nil, translate('Settings are busy; retry. If interrupted, remove /etc/openclash-ha-bridge/.luci.lock after checking no save is running.') end
   local ok, result = pcall(function()
     p.init()
     local c = p.readjson(p.config_path)
@@ -119,20 +126,21 @@ function M.save(address, port, jwt, pem)
   local cleaned = fs.rmdir(lock)
   if not ok then
     local code = tostring(result):match('([%w_]+)$') or 'save_failed'
-    return nil, 'Settings were not saved: '..code..'. Check values, filesystem permissions and openssl-util; retry.'
+    return nil, i18n.translatef('Settings were not saved: %s. Check values, filesystem permissions and openssl-util; retry.', code)
   end
-  if not cleaned then return nil, 'Settings saved, but lock cleanup failed; check directory permissions before retrying.' end
-  return true, 'Settings saved. Stop and start the Bridge to apply. OpenClash was not changed.'
+  if not cleaned then return nil, translate('Settings saved, but lock cleanup failed; check directory permissions before retrying.') end
+  return true, translate('Settings saved. Stop and start the Bridge to apply.')
 end
 
 function M.command(action)
-  if action ~= 'start' and action ~= 'stop' then return nil, 'Invalid Bridge action.' end
+  if action ~= 'start' and action ~= 'stop' then return nil, translate('Invalid Bridge action.') end
   local ok, good = pcall(function()
     p.init()
     if action=='start' then p.config() end
     return p.run({'/etc/init.d/openclash-ha-bridge',action}, 15, nil, false)
   end)
-  if not ok or not good then return nil, 'Bridge command failed or timed out. Check saved settings, procd and router logs; refresh status before retrying.' end
-  return true, 'Bridge '..action..' command completed. Refresh status to verify.'
+  if not ok or not good then return nil, translate('Bridge command failed or timed out. Check saved settings, procd and router logs.') end
+  if action == 'start' then return true, translate('Bridge start command completed.') end
+  return true, translate('Bridge stop command completed.')
 end
 return M

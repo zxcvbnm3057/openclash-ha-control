@@ -1,6 +1,6 @@
 # Home Assistant installation (0.4.5)
 
-Install router Bridge 0.3.0-3 using the [IPK guide](IPK.md). In HACS custom repositories, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**, download and restart HA. Alternatively, extract `dist/openclash-ha-control-ha-0.4.5.tar.gz` into HA's configuration directory and restart HA.
+Install router Bridge 0.3.0-7 using the [IPK guide](IPK.md). In HACS custom repositories, add `https://github.com/zxcvbnm3057/openclash-ha-control` as **Integration**, download and restart HA. Alternatively, extract `dist/openclash-ha-control-ha-0.4.5.tar.gz` into HA's configuration directory and restart HA.
 
 Add **OpenClash HA Control** under Settings → Devices & services. Enter the Bridge URL (for example `http://192.168.137.1:8088/cgi-bin/api`) and select `none` or `jwt` to match the router. JWT setup displays the public PEM for pairing in LuCI; the private key stays in HA. Leave `main_group` empty for automatic detection. Configure it only when detection is ambiguous. Quota follows the observed node and its configuration/provider source; see [configuration](CONFIGURATION.md).
 

@@ -1,0 +1,126 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: openclash-ha-bridge\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Configure the Bridge listener and authentication, and manage the Bridge service."
+msgstr "配置 Bridge 的监听地址、端口和认证方式，并管理服务的启停。"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Bridge status"
+msgstr "运行状态"
+
+msgid "OpenClash status"
+msgstr "OpenClash 状态"
+
+msgid "Authentication mode"
+msgstr "认证模式"
+
+msgid "Checking status…"
+msgstr "正在检查…"
+
+msgid "Status unavailable"
+msgstr "状态不可用"
+
+msgid "Bridge is running"
+msgstr "已启动"
+
+msgid "Bridge is stopped"
+msgstr "已停止"
+
+msgid "OpenClash is starting"
+msgstr "正在启动"
+
+msgid "OpenClash is stopping"
+msgstr "正在停止"
+
+msgid "OpenClash is running"
+msgstr "正在运行"
+
+msgid "OpenClash is stopped"
+msgstr "已停止"
+
+msgid "Mihomo detected"
+msgstr "检测到 Mihomo"
+
+msgid "Mihomo not detected"
+msgstr "未检测到 Mihomo"
+
+#, lua-format
+msgid "%s, %s"
+msgstr "%s，%s"
+
+msgid "No authentication"
+msgstr "无认证"
+
+msgid "LAN listen IPv4 address"
+msgstr "局域网监听 IPv4 地址"
+
+msgid "Listen port (1024–65535)"
+msgstr "监听端口（1024–65535）"
+
+msgid "Enable JWT-only authentication"
+msgstr "启用 JWT 认证"
+
+msgid "When disabled, queries and control require no authentication. Disabling JWT retains the saved public key; enable it again to resume verification."
+msgstr "关闭后，查询与控制无需认证。已保存的公钥会被保留，重新启用 JWT 后将恢复验签。"
+
+msgid "HA RSA public PEM (at least 2048 bits)"
+msgstr "HA RSA 公钥 PEM（至少 2048 位）"
+
+msgid "Maximum 16 KiB. Public key only; never paste a private key. Leave blank to retain the installed key. No key is required for no authentication."
+msgstr "最多 16 KiB。请只粘贴公钥，不要粘贴私钥。留空会保留已保存的公钥；无认证模式不需要公钥。"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Start Bridge"
+msgstr "启动"
+
+msgid "Stop Bridge"
+msgstr "停止"
+
+msgid "Waiting for Bridge command…"
+msgstr "正在执行 Bridge 命令…"
+
+msgid "Request failed or timed out. Check LuCI session and router logs."
+msgstr "请求失败或超时。请检查 LuCI 登录状态和路由器日志。"
+
+msgid "Cannot read config.json; check installation and permissions."
+msgstr "无法读取 config.json，请检查安装和权限。"
+
+msgid "Cannot create configuration directory."
+msgstr "无法创建配置目录。"
+
+msgid "Cannot secure configuration directory."
+msgstr "无法设置配置目录权限。"
+
+msgid "Settings are busy; retry. If interrupted, remove /etc/openclash-ha-bridge/.luci.lock after checking no save is running."
+msgstr "配置正在保存，请重试。如果保存曾中断，请确认没有保存任务运行后删除 /etc/openclash-ha-bridge/.luci.lock。"
+
+#, lua-format
+msgid "Settings were not saved: %s. Check values, filesystem permissions and openssl-util; retry."
+msgstr "未能保存配置：%s。请检查配置值、文件权限和 openssl-util 后重试。"
+
+msgid "Settings saved, but lock cleanup failed; check directory permissions before retrying."
+msgstr "配置已保存，但无法清理配置锁。请先检查目录权限。"
+
+msgid "Settings saved. Stop and start the Bridge to apply."
+msgstr "配置已保存。请停止并重新启动 Bridge 以应用配置。"
+
+msgid "Invalid Bridge action."
+msgstr "无效的 Bridge 操作。"
+
+msgid "Bridge command failed or timed out. Check saved settings, procd and router logs."
+msgstr "Bridge 命令失败或超时。请检查已保存的配置、procd 和路由器日志。"
+
+msgid "Bridge start command completed."
+msgstr "已执行启动命令。"
+
+msgid "Bridge stop command completed."
+msgstr "已执行停止命令。"

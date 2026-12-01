@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
-rm -f /tmp/luci-indexcache
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
 echo 'Bridge code removed. OpenClash configuration and unowned private pairing files are unchanged.'
 exit 0

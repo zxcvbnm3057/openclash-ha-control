@@ -5,6 +5,7 @@ USE_PROCD=1
 
 start_service() {
   local settings address port
+  bridge_validated=
   settings="$(/usr/bin/lua /usr/lib/openclash-ha-bridge/bridge.lua validate)" || return 1
   address="$(printf '%s\n' "$settings" | sed -n '1p')"
   port="$(printf '%s\n' "$settings" | sed -n '2p')"
@@ -25,6 +26,26 @@ start_service() {
     procd_set_param term_timeout 185
     procd_close_instance
   done
+  bridge_validated=1
+}
+
+service_started() {
+  [ "$bridge_validated" = 1 ] || return 1
+  [ "${BRIDGE_KEEP_ENABLED:-}" != 1 ] || return 0
+  case "$action" in
+    start|restart) enabled || { enable && enabled; } ;;
+  esac
+}
+
+service_stopped() {
+  # Shutdown, reload and package upgrades must not change boot intent.
+  if [ "$action" = stop ] && [ "${BRIDGE_KEEP_ENABLED:-}" != 1 ]; then
+    disable
+  fi
+}
+
+reload_service() {
+  if service_running http; then start; fi
 }
 
 service_triggers() {

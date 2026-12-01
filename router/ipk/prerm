@@ -2,7 +2,11 @@
 set -eu
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 if [ -x /etc/init.d/openclash-ha-bridge ]; then
-  /etc/init.d/openclash-ha-bridge stop
-  if [ "${1:-}" != upgrade ]; then /etc/init.d/openclash-ha-bridge disable; fi
+  if [ "${1:-}" = upgrade ]; then
+    BRIDGE_KEEP_ENABLED=1 /etc/init.d/openclash-ha-bridge stop || echo 'Warning: Bridge could not be stopped before upgrade; continuing.' >&2
+  else
+    /etc/init.d/openclash-ha-bridge stop || true
+    /etc/init.d/openclash-ha-bridge disable || true
+  fi
 fi
 exit 0

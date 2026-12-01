@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {runInNewContext} from 'node:vm';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {lua,lauxlib,lualib,to_luastring,to_jsstring}=require('fengari');
@@ -40,12 +41,12 @@ function runtime(){
   return 'service-json'
  end
  function p.config() assert(p.core.config(c),'config_invalid');return c end
- function p.status(config,probe) assert(probe==true);return {service_state='running',mihomo_available=false,error={code='remote_auth_failed'}} end
- function p.decode() return {['openclash-ha-bridge']={instances={http={running=true}}}} end
+ function p.status(config,probe) assert(probe==true);return {service_state='running',openclash_running=true,mihomo_available=true} end
+ function p.decode() return {['openclash-ha-bridge']={instances={http={running=not stopped}}}} end
  function p.run(args,seconds,output,limit) assert(args[1]=='/etc/init.d/openclash-ha-bridge' and seconds==15 and limit==false);calls[#calls+1]=args;return not command_failure end
  function p.uci() return {get=function() return '192.168.9.1/24' end,unload=function() end} end
  package.loaded.platform=p;package.loaded['nixio.fs']=fs
- package.loaded['luci.model.openclash_ha_bridge_i18n']={translate=function(s) return s end}
+ package.loaded['luci.i18n']={translate=function(s) return s end,translatef=string.format}
  `);
  execute(`ui=(function() ${fs.readFileSync(path.join(root,'model/openclash_ha_bridge.lua'),'utf8')} end)()
  pem='-----BEGIN PUBLIC KEY-----\\nYWJj\\n-----END PUBLIC KEY-----\\n'
@@ -69,7 +70,7 @@ test('CBI flag accepts native booleans as well as string form values',()=>{
 });
 test('saved public key reloads without exposing secrets and JWT status identifies auth',()=>{
  runtime()(`assert(ui.save('192.168.9.1','8088',true,pem));local settings=ui.settings();assert(settings.public_key==pem and settings.jwt and not settings.read_token and not settings.mihomo)
- ui.tr=function(s) return s end;local status=ui.status();assert(status:find('JWT (RS256)',1,true) and status:find('Public key: Loaded',1,true));assert(not status:find('SECRET',1,true))`);
+ local status=ui.status();assert(status.auth=='JWT' and status.public_key==nil)`);
 });
 test('settings contain no router subscription selection and save strips obsolete configuration',()=>{
  runtime()(`p.uci=function() error('must not discover') end
@@ -115,30 +116,64 @@ test('only Bridge start and stop are allowed, bounded and checked',()=>{
  assert(ui.command('stop'));assert(calls[1][2]=='stop');assert(ui.command('start'))
  assert(ui.save('192.168.9.1','8088',false,''));assert(ui.command('start'));command_failure=true;assert(not ui.command('stop'))`);
 });
-test('status probes platform and exposes actionable sanitized summary',()=>{
- runtime()(`assert(ui.save('192.168.9.1','8088',false,''));local text=ui.status();assert(text:find('Bridge: running',1,true) and text:find('remote_auth_failed',1,true));assert(not text:find('SECRET',1,true));p.config=function() error('SECRET') end;assert(ui.status():find('Status unavailable',1,true))`);
+test('status reports independent Bridge, OpenClash/Mihomo and authentication fields',()=>{
+ runtime()(`assert(ui.save('192.168.9.1','8088',false,''));local s=ui.status()
+ assert(s.bridge=='Bridge is running' and s.openclash=='OpenClash is running, Mihomo detected' and s.auth=='No authentication')
+ stopped=true; p.status=function() return {service_state='stopping',openclash_running=true,mihomo_available=false} end
+ p.config=function() error('SECRET') end; s=ui.status()
+ assert(s.bridge=='Bridge is stopped' and s.openclash=='OpenClash is stopping, Mihomo not detected' and s.auth=='Status unavailable')
+ p.decode=function() return nil end; assert(ui.status().bridge=='Status unavailable')`);
 });
 test('admin session, dispatcher POST CSRF and CBI form are wired without config serialization',()=>{
  const controller=fs.readFileSync(path.join(root,'controller/openclash_ha_bridge.lua'),'utf8');
  const view=fs.readFileSync(path.join(root,'view/openclash_ha_bridge/controls.htm'),'utf8');
  const cbi=fs.readFileSync(path.join(root,'model/cbi/openclash_ha_bridge.lua'),'utf8');
  assert.match(controller,/page.sysauth = 'root'/);assert.match(controller,/post\('bridge_action'\)/);
- assert.match(view,/request.open\('POST'/);assert.match(view,/encodeURIComponent\('<%=token%>'\)/);
+ assert.match(controller,/call\('bridge_status'\)/);assert.match(controller,/status.sysauth = 'root'/);
+ assert.match(view,/request.open\('POST'/);assert.match(view,/encodeURIComponent\(<%=json\(token\)%>\)/);
+ assert.match(view,/request.open\('GET'/);assert.match(view,/setTimeout\(refreshStatus, 5000\)/);
+ assert.match(view,/<button type="submit"/);assert.match(cbi,/m.submit = false/);
  assert.match(cbi,/SimpleForm\(/);assert.match(cbi,/state == FORM_VALID/);
  assert.match(controller,/form\('openclash_ha_bridge'\)/);
  assert.doesNotMatch(controller,/\bcbi\('openclash_ha_bridge'\)/);
- assert.doesNotMatch(view,/innerHTML|read_token|write_token|mihomo|config.json/);
+ assert.doesNotMatch(view,/innerHTML|read_token|write_token|mihomo|config.json|location.reload/);
 });
-test('CBI allows blank public key for no-auth setup and translations follow LuCI locale',()=>{
+test('CBI allows blank public key for no-auth setup',()=>{
  const cbi=fs.readFileSync(path.join(root,'model/cbi/openclash_ha_bridge.lua'),'utf8');
  assert.match(cbi,/key.rmempty = true/);assert.match(cbi,/key.optional = true/);
- const L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
- const source=`package.loaded['luci.i18n']={context={lang='zh-cn'},translate=function(s) return s end}
- local tr=(function() ${fs.readFileSync(path.join(root,'model/openclash_ha_bridge_i18n.lua'),'utf8')} end)()
- assert(tr.translate('Status')~='Status')
- assert(tr.translate('No authentication')~='No authentication')
- package.loaded['luci.i18n'].context.lang='en'
- assert(tr.translate('Status')=='Status')`;
- let rc=lauxlib.luaL_loadstring(L,to_luastring(source));if(rc===lua.LUA_OK)rc=lua.lua_pcall(L,0,0,0);
- assert.equal(rc,lua.LUA_OK,rc===lua.LUA_OK?'':to_jsstring(lua.lua_tostring(L,-1)));
+});
+test('status polling updates the three fields without touching unsaved form data',()=>{
+ const view=fs.readFileSync(path.join(root,'view/openclash_ha_bridge/controls.htm'),'utf8');
+ const script=view.match(/<script[^>]*>([\s\S]*)<\/script>/)[1].replace(/<%=([\s\S]*?)%>/g,(_,expr)=>{
+  if(expr.includes('build_url')) return JSON.stringify(expr.includes("'status'")?'/status':'/action');
+  if(expr.includes('token')) return '"test-token"';
+  return '"Status unavailable"';
+ });
+ const ids=['bridge-result','bridge-start','bridge-stop','bridge-state','bridge-openclash','bridge-auth'];
+ const elements=Object.fromEntries(ids.map(id=>[id,{}]));
+ const requests=[];let next;
+ class Request {
+  open(method,url){ this.method=method;this.url=url; }
+  send(body){ this.body=body;requests.push(this); }
+  setRequestHeader(){}
+  getResponseHeader(){ return 'text/plain'; }
+  reply(status,response){ Object.assign(this,{status,response,responseText:response});this.onloadend(); }
+ }
+ runInNewContext(script,{
+  document:{getElementById:id=>elements[id]},XMLHttpRequest:Request,
+  setTimeout:fn=>{next=fn;},clearTimeout:()=>{next=null;}
+ });
+ assert.equal(requests[0].url,'/status');
+ requests[0].reply(200,{bridge:'已停止',openclash:'正在运行，检测到 Mihomo',auth:'JWT'});
+ assert.deepEqual(ids.slice(3).map(id=>elements[id].textContent),['已停止','正在运行，检测到 Mihomo','JWT']);
+ elements['bridge-start'].onclick();
+ assert.equal(next,null);
+ assert.equal(requests[1].body,'token=test-token&action=start');
+ requests[1].reply(200,'已执行启动命令。');
+ assert.equal(requests[2].url,'/status');
+ requests[2].reply(200,{bridge:'已启动',openclash:'正在运行，检测到 Mihomo',auth:'JWT'});
+ assert.equal(elements['bridge-state'].textContent,'已启动');
+ next();
+ requests[3].reply(403,null);
+ assert.equal(elements['bridge-state'].textContent,'Status unavailable');
 });

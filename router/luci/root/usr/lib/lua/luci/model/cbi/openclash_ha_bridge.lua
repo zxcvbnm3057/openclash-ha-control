@@ -1,12 +1,13 @@
 local ui = require('luci.model.openclash_ha_bridge')
-local translate = ui.tr
+local translate = require('luci.i18n').translate
 local settings, problem = ui.settings()
 settings = settings or {}
-local m = SimpleForm('openclash_ha_bridge', translate('OpenClash HA Bridge'), translate('Only the Bridge is controlled here. Save settings, then stop and start the Bridge to apply them.'))
+local m = SimpleForm('openclash_ha_bridge', translate('OpenClash HA Bridge'), translate('Configure the Bridge listener and authentication, and manage the Bridge service.'))
+m.submit = false
 m.reset = false
 local s = m:section(SimpleSection)
 local status = s:option(DummyValue, '_status', translate('Status'))
-status.value = ui.status()
+status.template = 'openclash_ha_bridge/status'
 local address = s:option(Value, 'listen_address', translate('LAN listen IPv4 address'))
 address.default = settings.listen_address or ui.lan() or ''
 if settings.bootstrap then address.default = ui.lan() or settings.listen_address end

@@ -1,0 +1,85 @@
+<style>
+  #cbi-openclash_ha_bridge .cbi-value {
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(0, 32rem);
+    align-items: start;
+    gap: 0.35rem 1rem;
+    padding: 0.55rem 1.25rem;
+  }
+  #cbi-openclash_ha_bridge .cbi-value-title,
+  #cbi-openclash_ha_bridge .cbi-value-field {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+  }
+  #cbi-openclash_ha_bridge .cbi-value-title {
+    padding-top: 0.35rem;
+  }
+  #cbi-openclash_ha_bridge .cbi-value-field input[type="text"],
+  #cbi-openclash_ha_bridge .cbi-value-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+  }
+  #cbi-openclash_ha_bridge .cbi-value-field textarea {
+    font-family: monospace;
+    resize: vertical;
+  }
+  #cbi-openclash_ha_bridge .bridge-status {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 0.35rem 1rem;
+    margin: 0;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid currentColor;
+    border-color: color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 0.4rem;
+  }
+  #cbi-openclash_ha_bridge .bridge-status dt,
+  #cbi-openclash_ha_bridge .bridge-status dd {
+    margin: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  #cbi-openclash_ha_bridge .bridge-status dt {
+    font-weight: 600;
+  }
+  #cbi-openclash_ha_bridge .bridge-actions-field {
+    grid-column: 2;
+  }
+  #cbi-openclash_ha_bridge .bridge-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  #cbi-openclash_ha_bridge .bridge-actions button {
+    margin: 0;
+  }
+  #bridge-result:not(:empty) {
+    margin-top: 0.5rem;
+  }
+  @media (max-width: 760px) {
+    #cbi-openclash_ha_bridge .cbi-value {
+      grid-template-columns: minmax(0, 1fr);
+      padding-inline: 1rem;
+    }
+    #cbi-openclash_ha_bridge .cbi-value-title {
+      padding-top: 0;
+    }
+    #cbi-openclash_ha_bridge .bridge-actions-field {
+      grid-column: 1;
+    }
+  }
+</style>
+<%+cbi/valueheader%>
+<dl class="bridge-status">
+  <dt><%:Bridge status%></dt>
+  <dd id="bridge-state"><%:Checking status…%></dd>
+  <dt><%:OpenClash status%></dt>
+  <dd id="bridge-openclash"><%:Checking status…%></dd>
+  <dt><%:Authentication mode%></dt>
+  <dd id="bridge-auth"><%:Checking status…%></dd>
+</dl>
+<%+cbi/valuefooter%>

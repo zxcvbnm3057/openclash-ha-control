@@ -1,21 +1,68 @@
-<% local tr = require('luci.model.openclash_ha_bridge').tr %>
-<div class="cbi-value"><div class="cbi-value-title"><%=tr('Bridge service')%></div>
-<div class="cbi-value-field">
-<button type="button" class="cbi-button cbi-button-apply" onclick="bridgeCommand('start')"><%=tr('Start Bridge')%></button>
-<button type="button" class="cbi-button cbi-button-reset" onclick="bridgeCommand('stop')"><%=tr('Stop Bridge')%></button>
-<button type="button" class="cbi-button" onclick="location.reload()"><%=tr('Refresh status')%></button>
-<p id="bridge-result" role="status"></p>
-</div></div>
+<div class="cbi-value">
+  <div class="cbi-value-field bridge-actions-field">
+    <div class="bridge-actions">
+      <button type="submit" class="btn cbi-button cbi-button-save"><%:Save%></button>
+      <button type="button" class="btn cbi-button cbi-button-apply" id="bridge-start"><%:Start Bridge%></button>
+      <button type="button" class="btn cbi-button cbi-button-reset" id="bridge-stop"><%:Stop Bridge%></button>
+    </div>
+    <div id="bridge-result" role="status"></div>
+  </div>
+</div>
+<%
+  local json = require('luci.jsonc').stringify
+  local build_url = require('luci.dispatcher').build_url
+%>
 <script type="text/javascript">
-function bridgeCommand(action) {
+(function() {
   var result = document.getElementById('bridge-result');
-  result.textContent = <%=require('luci.jsonc').stringify(tr('Waiting for Bridge command…'))%>;
-  var request = new XMLHttpRequest();
-  request.open('POST', '<%=luci.dispatcher.build_url("admin", "services", "openclash-ha-bridge", "action")%>', true);
-  request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-  request.timeout = 20000;
-  request.onload = function() { result.textContent = request.status === 200 || request.status === 400 ? request.responseText : <%=require('luci.jsonc').stringify(tr('Request failed. Check LuCI session and router logs.'))%>; };
-  request.onerror = request.ontimeout = function() { result.textContent = <%=require('luci.jsonc').stringify(tr('Request failed or timed out. Refresh status before retrying.'))%>; };
-  request.send('token=' + encodeURIComponent('<%=token%>') + '&action=' + encodeURIComponent(action));
-}
+  var start = document.getElementById('bridge-start');
+  var stop = document.getElementById('bridge-stop');
+  var statusFields = { bridge: 'bridge-state', openclash: 'bridge-openclash', auth: 'bridge-auth' };
+  var unavailable = <%=json(translate('Status unavailable'))%>;
+  var poll, timer;
+
+  function refreshStatus() {
+    var request = poll = new XMLHttpRequest();
+    request.open('GET', <%=json(build_url('admin', 'services', 'openclash-ha-bridge', 'status'))%>, true);
+    request.responseType = 'json';
+    request.timeout = 10000;
+    request.onloadend = function() {
+      if (poll !== request) return;
+      poll = null;
+      var status = request.status === 200 && request.response;
+      Object.keys(statusFields).forEach(function(key) {
+        document.getElementById(statusFields[key]).textContent = status && typeof status[key] === 'string' ? status[key] : unavailable;
+      });
+      timer = setTimeout(refreshStatus, 5000);
+    };
+    request.send();
+  }
+
+  function bridgeCommand(action) {
+    start.disabled = stop.disabled = true;
+    clearTimeout(timer);
+    if (poll) {
+      var pending = poll;
+      poll = null;
+      pending.abort();
+    }
+    result.textContent = <%=json(translate('Waiting for Bridge command…'))%>;
+    var request = new XMLHttpRequest();
+    request.open('POST', <%=json(build_url('admin', 'services', 'openclash-ha-bridge', 'action'))%>, true);
+    request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+    request.timeout = 20000;
+    request.onloadend = function() {
+      var valid = (request.status === 200 || request.status === 400) &&
+        /^text\/plain\b/i.test(request.getResponseHeader('Content-Type') || '');
+      result.textContent = valid ? request.responseText : <%=json(translate('Request failed or timed out. Check LuCI session and router logs.'))%>;
+      start.disabled = stop.disabled = false;
+      refreshStatus();
+    };
+    request.send('token=' + encodeURIComponent(<%=json(token)%>) + '&action=' + encodeURIComponent(action));
+  }
+
+  start.onclick = function() { bridgeCommand('start'); };
+  stop.onclick = function() { bridgeCommand('stop'); };
+  refreshStatus();
+}());
 </script>

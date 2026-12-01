@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { archive, tar } from './ipk-lib.mjs';
+import { compileLmo } from './luci-lmo.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = name => readFile(path.join(root, name));
 const metadata = JSON.parse(await read('router/ipk/control.json'));
@@ -20,12 +21,20 @@ async function collect(folder, prefix = '') {
     }
     else {
       const executable = name.startsWith('etc/init.d/') || name.endsWith('/cgi-bin/api');
-      entries.push({ name: './' + name, data: await readFile(path.join(folder, entry.name)), mode: name === 'etc/openclash-ha-bridge/config.json' ? 0o600 : executable ? 0o755 : 0o644 });
+      const source = await readFile(path.join(folder, entry.name));
+      // The legacy LuCI parser escapes LF but emits CR verbatim into Lua strings.
+      const data = name.startsWith('usr/lib/lua/luci/view/') && name.endsWith('.htm')
+        ? source.toString('utf8').replace(/\r\n?/g, '\n')
+        : source;
+      entries.push({ name: './' + name, data, mode: name === 'etc/openclash-ha-bridge/config.json' ? 0o600 : executable ? 0o755 : 0o644 });
     }
   }
 }
 await collect(path.join(root, 'router/files'));
 await collect(path.join(root, 'router/luci/root'));
+entries.push({ name: './usr/lib/lua/luci/i18n/', type: '5', mode: 0o755 });
+entries.push({ name: './usr/lib/lua/luci/i18n/openclash-ha-bridge.zh-cn.lmo', mode: 0o644,
+  data: compileLmo((await read('router/luci/po/zh_Hans/openclash-ha-bridge.po')).toString('utf8')) });
 const hooks = [];
 for (const name of ['preinst', 'postinst', 'prerm', 'postrm']) hooks.push({ name: './' + name, data: (await read(`router/ipk/${name}`)).toString().replace(/\r\n/g, '\n'), mode: 0o755 });
 const control = Object.entries({ ...metadata, 'Installed-Size': tar(entries).length }).map(([key, value]) => `${key}: ${value}`).join('\n') + '\n';
